@@ -328,7 +328,41 @@ ApplicationWindow {
         onAccepted: {
             const url = selectedFolder.toString()
             if (url.startsWith("file://"))
-                appConfig.mediaFolder = decodeURIComponent(url.slice(7))
+                library.addSource(decodeURIComponent(url.slice(7)))
+        }
+    }
+    Dialog {
+        id: serverDialog
+        anchors.centerIn: Overlay.overlay; modal: true; width: design.px(540)
+        title: "Add Plex or Jellyfin server"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Column {
+            width: parent.width; spacing: design.px(8)
+            TextField { id: serverName; width: parent.width; placeholderText: "Server name" }
+            TextField { id: serverUrl; width: parent.width; placeholderText: "HTTPS server address" }
+        }
+        onOpened: serverName.forceActiveFocus()
+        onAccepted: entertainment.addServer(serverName.text, serverUrl.text)
+    }
+
+    Dialog {
+        id: sourcesDialog
+        anchors.centerIn: Overlay.overlay; modal: true; width: design.px(690)
+        title: "Remove a folder from the index"
+        standardButtons: Dialog.Cancel
+        ScrollView {
+            width: design.px(635); height: Math.min(design.px(365), sourcesList.implicitHeight)
+            Column {
+                id: sourcesList
+                Repeater {
+                    model: library.sources
+                    Button {
+                        required property string modelData
+                        text: "Remove " + modelData
+                        onClicked: { library.removeSource(modelData); sourcesDialog.close() }
+                    }
+                }
+            }
         }
     }
     Component {
@@ -338,11 +372,24 @@ ApplicationWindow {
             PageTitle { theme: design; title: "Media"; subtitle: "Your videos and entertainment apps."; width: parent.width }
             MediaCollection { theme: design; width: parent.width; immersive: true; onConfigure: mediaFolderDialog.open() }
             Row {
-                visible: appConfig.mediaFolder !== ""
                 spacing: design.gap
-                TvButton { theme: design; compact: true; width: theme.px(185); label: "Change folder"; symbol: "folder"; onInvoked: mediaFolderDialog.open() }
+                TvButton { theme: design; compact: true; label: "Add folder"; symbol: "folder"; onInvoked: mediaFolderDialog.open() }
                 TvButton { theme: design; compact: true; label: "Refresh"; symbol: "update"; onInvoked: library.refreshVideos() }
-                TvButton { theme: design; compact: true; width: theme.px(185); label: "Clear folder"; onInvoked: appConfig.mediaFolder = "" }
+                TvButton { theme: design; compact: true; width: theme.px(192); label: "Add media server"; onInvoked: serverDialog.open() }
+                TvButton {
+                    theme: design; compact: true; width: theme.px(192); label: "Manage folders"
+                    visible: library.sources.length > 0
+                    onInvoked: sourcesDialog.open()
+                }
+            }
+            AppShelf {
+                theme: design; width: parent.width; title: "Media services"
+                apps: entertainment.catalog.filter(app => ["jarvis:plex", "jarvis:jellyfin", "jarvis:kodi", "jarvis:vlc"].includes(app.desktop_id) ||
+                                                          app.group === "Media server")
+            }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; text: entertainment.message
+                color: design.ice; font.pixelSize: design.px(17)
             }
             AppShelf { visible: library.media.length > 0; theme: design; width: parent.width; title: "Media apps"; apps: library.media }
         }

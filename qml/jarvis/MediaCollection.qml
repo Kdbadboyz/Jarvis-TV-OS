@@ -5,68 +5,58 @@ Column {
     required property Theme theme
     signal configure()
     property bool immersive: false
-    spacing: theme.px(15)
-    SectionLabel { theme: collection.theme; text: "Local library" }
+    property bool showHistory: true
+    spacing: theme.px(17)
+    Repeater {
+        model: [
+            {name: library.resumeSupported ? "Continue watching · mpv" : "Recently opened", items: collection.showHistory ? library.recentlyOpened.slice(0, 8) : []},
+            {name: "Movies", items: library.videos.filter(item => item.kind === "Movies")},
+            {name: "TV shows", items: library.videos.filter(item => item.kind === "TV shows")},
+            {name: "Music", items: library.videos.filter(item => item.kind === "Music")}
+        ]
+        Column {
+            required property var modelData
+            visible: modelData.items.length > 0
+            width: collection.width; spacing: collection.theme.px(9)
+            SectionLabel { theme: collection.theme; text: parent.modelData.name }
+            TileGrid {
+                width: parent.width; theme: collection.theme
+                tiles: parent.modelData.items.map(item => ({
+                    name: item.name, detail: item.kind, artwork: item.artwork, symbol: "media", path: item.path
+                }))
+                onChosen: tile => library.playVideo(tile.path)
+            }
+        }
+    }
     Rectangle {
         visible: library.videos.length === 0
         width: parent.width
-        height: collection.theme.px(collection.immersive ? 313 : 134)
-        clip: true
-        radius: collection.theme.radius
+        height: collection.theme.px(collection.immersive ? 250 : 126)
+        color: collection.theme.surface
         border.color: collection.theme.line
-        color: "#dd121d2c"
-        Image {
-            anchors.fill: parent
-            visible: collection.immersive
-            source: visible ? "../assets/cinema.webp" : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            sourceSize.width: Math.min(collection.width, 1500)
-            opacity: 0.29
-        }
+        radius: collection.theme.radius
         Row {
-            anchors.left: parent.left
-            anchors.leftMargin: collection.theme.px(23)
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: collection.theme.px(18)
+            anchors.left: parent.left; anchors.leftMargin: collection.theme.px(19)
+            anchors.verticalCenter: parent.verticalCenter; spacing: collection.theme.px(15)
             JarvisIcon {
-                width: collection.theme.px(43); height: width
-                anchors.verticalCenter: parent.verticalCenter
-                symbol: "media"; ink: collection.theme.accent
+                width: collection.theme.px(41); height: width
+                anchors.verticalCenter: parent.verticalCenter; symbol: "folder"; ink: collection.theme.accent
             }
             Column {
-                width: collection.width * 0.66
-                spacing: collection.theme.px(4)
+                width: collection.width * 0.62
+                Text { text: "Local library"; color: collection.theme.ice; font.pixelSize: collection.theme.px(30); font.weight: Font.Bold }
                 Text {
-                    text: appConfig.mediaFolder ? "No videos to show" : "Add your media library"
-                    color: collection.theme.ice
-                    font.pixelSize: collection.theme.px(collection.immersive ? 41 : 23)
-                    font.weight: Font.DemiBold
-                }
-                Text {
-                    width: parent.width
+                    width: parent.width; wrapMode: Text.WordWrap
                     text: library.mediaMessage
-                    color: collection.theme.muted
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: collection.theme.px(17)
+                    color: collection.theme.muted; font.pixelSize: collection.theme.px(17)
                 }
             }
         }
         TvButton {
-            anchors.right: parent.right; anchors.rightMargin: theme.px(20)
+            anchors.right: parent.right; anchors.rightMargin: theme.px(18)
             anchors.verticalCenter: parent.verticalCenter
-            theme: collection.theme; compact: true; symbol: "folder"; label: "Choose folder"
-            width: theme.px(190)
+            theme: collection.theme; compact: true; symbol: "folder"; label: "Add folder"
             onInvoked: collection.configure()
         }
-    }
-    TileGrid {
-        width: parent.width
-        visible: tiles.length > 0
-        theme: collection.theme
-        tiles: library.videos.map(video => ({
-            name: video.name, detail: "", artwork: video.artwork, symbol: "media", path: video.path
-        }))
-        onChosen: tile => library.playVideo(tile.path)
     }
 }

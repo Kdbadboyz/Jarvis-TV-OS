@@ -97,7 +97,7 @@ class Entertainment(QObject):
     @Property("QVariantList", notify=changed)
     def catalog(self):
         result = []
-        shortcuts = [(item["id"], item["name"], "Custom shortcuts", item["url"], "#344b78", "")
+        shortcuts = [(item["id"], item["name"], item.get("group", "Custom shortcuts"), item["url"], "#344b78", "")
                      for item in self.config.entries("customShortcuts")]
         for key, label, group, url, color, package in (*SERVICES, *shortcuts):
             native = shutil.which(key) if package and key in ("vlc", "kodi", "retroarch") else None
@@ -145,12 +145,19 @@ class Entertainment(QObject):
 
     @Slot(str, str)
     def addShortcut(self, name, url):
+        self._save_shortcut(name, url, "Custom shortcuts")
+
+    @Slot(str, str)
+    def addServer(self, name, url):
+        self._save_shortcut(name, url, "Media server")
+
+    def _save_shortcut(self, name, url, group):
         if not name.strip() or not web_address(url):
             self.report("Enter a name and an HTTP or HTTPS address without credentials.")
             return
         entries = self.config.entries("customShortcuts")
         self.config.save_entries("customShortcuts", entries + [
-            {"id": uuid4().hex, "name": name.strip(), "url": url.strip()}
+            {"id": uuid4().hex, "name": name.strip(), "url": url.strip(), "group": group}
         ])
         self.report("Shortcut saved.")
 
