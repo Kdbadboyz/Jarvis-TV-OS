@@ -5,101 +5,120 @@ import QtQuick.Layouts
 Column {
     id: view
     required property Theme theme
+    signal navigate(string page)
     property var activeDevice: null
-    property string selectedProvider: ""
-    spacing: theme.px(18)
+    property string selectedProvider: "moonlight"
+    property bool selecting: false
+    spacing: theme.px(20)
+
+    readonly property var types: [
+        {id: "moonlight", name: "Gaming PC", icon: "pc"},
+        {id: "chiaki", name: "PlayStation", icon: "playstation"},
+        {id: "xbox", name: "Xbox", icon: "xbox"},
+        {id: "steam", name: "Steam", icon: "gaming"},
+        {id: "retro", name: "Retro gaming", icon: "gaming"},
+        {id: "cloud", name: "Cloud gaming", icon: "network"}
+    ]
+    function typeFor(key) { return types.find(type => type.id === key) || types[0] }
+    function providerFor(key) { return gaming.providers.find(provider => provider.id === key) }
 
     function present(device) {
-        view.activeDevice = device
-        selectedProvider = device ? device.provider : gaming.providers[0].id
+        activeDevice = device
+        selectedProvider = device ? device.provider : "moonlight"
+        selecting = !device
         nameInput.text = device ? device.name : ""
         hostInput.text = device ? device.host : ""
         artInput.text = device && device.artwork ? decodeURIComponent(device.artwork.replace(/^file:\/\//, "")) : ""
         streamInput.text = "Desktop"
-        providerInput.currentIndex = Math.max(0, gaming.providers.findIndex(p => p.id === selectedProvider))
         deviceDialog.open()
     }
 
-    PageTitle {
-        theme: view.theme; width: parent.width
-        title: "Gaming Hub"
-        subtitle: "Save your devices and launch an installed streaming client."
+    PageTitle { theme: view.theme; width: parent.width; title: "Gaming Hub" }
+    Row {
+        width: parent.width
+        spacing: view.theme.gap
+        TvButton {
+            theme: view.theme; compact: true; width: theme.px(175)
+            symbol: "plus"; label: "Add device"
+            onInvoked: view.present(null)
+        }
+        TvButton {
+            theme: view.theme; compact: true; width: theme.px(196)
+            symbol: "settings"; label: "Streaming setup"
+            onInvoked: view.navigate("Providers")
+        }
+        TvButton {
+            theme: view.theme; compact: true; label: "Disconnect"
+            visible: gaming.sessionRunning
+            onInvoked: gaming.disconnect()
+        }
     }
 
-    Rectangle {
-        width: parent.width; height: view.theme.px(106)
-        radius: view.theme.radius
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: "#1e3852" }
-            GradientStop { position: 1; color: "#141f30" }
-        }
-        RowLayout {
-            anchors.fill: parent; anchors.margins: view.theme.px(17)
-            Column {
-                Layout.fillWidth: true
-                spacing: view.theme.px(5)
-                SectionLabel { theme: view.theme; text: "Your devices" }
-                Text {
-                    width: parent.width
-                    text: gaming.status || (gaming.devices.length ? "Device availability is unverified." : "No devices added yet.")
-                    elide: Text.ElideRight
-                    color: view.theme.muted; font.pixelSize: view.theme.px(16)
+    SectionLabel { theme: view.theme; text: "Your devices" }
+    Grid {
+        width: parent.width
+        columns: 3
+        spacing: view.theme.gap
+        Repeater {
+            model: gaming.devices.length ? gaming.devices : view.types.slice(0, 3)
+            TvButton {
+                required property var modelData
+                readonly property bool isSaved: !!modelData.provider
+                readonly property var deviceType: isSaved ? view.typeFor(modelData.provider) : modelData
+                theme: view.theme; panel: true; largeTitle: true
+                width: (view.width - 2 * view.theme.gap) / 3
+                height: theme.px(246)
+                color: activeFocus ? "#284761" : deviceType.id === "chiaki" ? "#202c50" : deviceType.id === "xbox" ? "#16392f" : "#172f43"
+                artwork: isSaved ? modelData.artwork : ""
+                label: modelData.name
+                detail: isSaved ? "●  Availability unverified" : "Set up device"
+                onInvoked: {
+                    view.present(isSaved ? modelData : null)
+                    if (!isSaved) {
+                        view.selectedProvider = modelData.id
+                        view.selecting = false
+                        nameInput.forceActiveFocus()
+                    }
+                }
+                JarvisIcon {
+                    anchors.top: parent.top; anchors.right: parent.right
+                    anchors.margins: theme.px(21)
+                    width: theme.px(86); height: width
+                    symbol: parent.deviceType.icon
+                    ink: parent.deviceType.id === "xbox" ? theme.positive : theme.accent
+                    opacity: 0.75
                 }
             }
-            TvButton {
-                theme: view.theme; compact: true; label: "Disconnect"
-                visible: gaming.sessionRunning
-                onInvoked: gaming.disconnect()
-            }
-            TvButton { theme: view.theme; compact: true; label: "Add device"; onInvoked: view.present(null) }
         }
     }
-
-    TileGrid {
-        visible: tiles.length > 0
-        theme: view.theme; width: parent.width
-        tiles: gaming.devices.map(device => ({
-            name: device.name,
-            detail: (device.host || "No host set") + " · Unverified",
-            artwork: device.artwork,
-            device: device
-        }))
-        onChosen: tile => view.present(tile.device)
-    }
-
-    SectionLabel { theme: view.theme; text: "Gaming providers" }
-    TileGrid {
-        theme: view.theme; width: parent.width
-        tiles: gaming.providers.map(provider => ({
-            name: provider.name,
-            detail: provider.planned ? "Integration planned" :
-                    provider.description + " · " + (provider.installed ? "Client available" : "Client not installed"),
-            mark: provider.installed ? "↗" : "",
-            provider: provider.id
-        }))
-        onChosen: tile => gaming.openClient(tile.provider)
+    Text {
+        width: parent.width
+        text: gaming.status || (gaming.devices.length ? "Select a saved device to edit its details or connect." :
+            "No devices saved. Choose a device type to get started.")
+        wrapMode: Text.WordWrap
+        color: view.theme.muted
+        font.pixelSize: view.theme.px(19)
     }
 
     component FormField: TextField {
         color: view.theme.ice
         placeholderTextColor: view.theme.muted
-        font.pixelSize: view.theme.px(17)
+        font.pixelSize: view.theme.px(19)
         background: Rectangle {
             color: view.theme.obsidian
-            radius: view.theme.px(7)
+            radius: view.theme.px(8)
             border.color: parent.activeFocus ? view.theme.accent : view.theme.line
         }
     }
 
     Dialog {
         id: deviceDialog
-        title: view.activeDevice ? "Gaming device" : "Add gaming device"
+        title: view.activeDevice ? view.activeDevice.name : view.selecting ? "Choose a device type" : "Set up " + view.typeFor(view.selectedProvider).name
         modal: true
         anchors.centerIn: Overlay.overlay
-        width: Math.min(Overlay.overlay.width * 0.88, view.theme.px(650))
+        width: Math.min(Overlay.overlay.width * 0.88, view.theme.px(770))
         standardButtons: Dialog.Close
-        padding: view.theme.px(16)
+        padding: view.theme.px(18)
         palette.window: view.theme.slate
         palette.windowText: view.theme.ice
         palette.base: view.theme.obsidian
@@ -108,65 +127,87 @@ Column {
         palette.buttonText: view.theme.ice
         palette.highlight: view.theme.accent
         palette.highlightedText: view.theme.obsidian
-        background: Rectangle {
-            radius: view.theme.radius
-            color: view.theme.slate
-            border.color: view.theme.line
-        }
+        background: Rectangle { radius: view.theme.radius; color: view.theme.slate; border.color: view.theme.line }
         header: Label {
             text: deviceDialog.title
-            padding: view.theme.px(16)
+            padding: view.theme.px(18)
             color: view.theme.ice
-            font.pixelSize: view.theme.px(23)
+            font.pixelSize: view.theme.px(28)
             font.weight: Font.DemiBold
         }
-        onOpened: nameInput.forceActiveFocus()
+        onOpened: view.selecting ? firstType.itemAt(0).forceActiveFocus() : nameInput.forceActiveFocus()
         contentItem: ColumnLayout {
             spacing: view.theme.px(10)
-            FormField { id: nameInput; Layout.fillWidth: true; placeholderText: "Device name"; KeyNavigation.down: providerInput }
-            ComboBox {
-                id: providerInput
+            GridLayout {
+                visible: view.selecting
+                columns: 2
                 Layout.fillWidth: true
-                model: gaming.providers
-                textRole: "name"
-                font.pixelSize: view.theme.px(17)
-                Keys.onEscapePressed: deviceDialog.close()
-                onActivated: view.selectedProvider = gaming.providers[currentIndex].id
-            }
-            FormField { id: hostInput; Layout.fillWidth: true; placeholderText: "Hostname or IP address"; KeyNavigation.down: artInput }
-            FormField { id: artInput; Layout.fillWidth: true; placeholderText: "Artwork file path (optional)"; KeyNavigation.down: streamInput }
-            FormField { id: streamInput; Layout.fillWidth: true; text: "Desktop"; visible: view.selectedProvider === "moonlight"; placeholderText: "Sunshine stream name"; KeyNavigation.down: saveDeviceButton }
-            Label {
-                Layout.fillWidth: true; wrapMode: Text.WordWrap
-                text: "Pair devices and adjust controller or stream settings in the installed client."
-            }
-            Flow {
-                Layout.fillWidth: true
-                Layout.preferredHeight: childrenRect.height
-                spacing: view.theme.px(8)
-                Button {
-                    id: saveDeviceButton
-                    text: "Save device"
-                    enabled: nameInput.text.trim() !== ""
-                    onClicked: {
-                        gaming.saveDevice(view.activeDevice ? view.activeDevice.id : "", nameInput.text,
-                                          view.selectedProvider, hostInput.text, artInput.text)
-                        deviceDialog.close()
+                Repeater {
+                    id: firstType
+                    model: view.types
+                    Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        font.pixelSize: view.theme.px(19)
+                        onClicked: {
+                            view.selectedProvider = modelData.id
+                            view.selecting = false
+                            nameInput.forceActiveFocus()
+                        }
                     }
                 }
-                Button {
-                    text: "Open client"
-                    onClicked: { gaming.openClient(view.selectedProvider); deviceDialog.close() }
+            }
+            ColumnLayout {
+                visible: !view.selecting
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap
+                    font.pixelSize: view.theme.px(17)
+                    text: {
+                        const provider = view.providerFor(view.selectedProvider)
+                        return !provider || provider.planned ? "Streaming integration planned." :
+                            provider.name + (provider.installed ? " is installed. Pair and adjust streaming in the client." : " is not installed.")
+                    }
                 }
-                Button {
-                    visible: view.selectedProvider === "moonlight"
-                    text: "Connect"
-                    onClicked: { gaming.connectMoonlight(hostInput.text, streamInput.text); deviceDialog.close() }
-                }
-                Button {
-                    visible: view.activeDevice !== null
-                    text: "Remove"
-                    onClicked: { gaming.removeDevice(view.activeDevice.id); deviceDialog.close() }
+                FormField { id: nameInput; Layout.fillWidth: true; placeholderText: "Device name"; KeyNavigation.down: hostInput }
+                FormField { id: hostInput; Layout.fillWidth: true; placeholderText: "Hostname or IP address"; KeyNavigation.down: artInput }
+                FormField { id: artInput; Layout.fillWidth: true; placeholderText: "Artwork file path (optional)"; KeyNavigation.down: streamInput }
+                FormField { id: streamInput; Layout.fillWidth: true; placeholderText: "Sunshine stream name"; visible: view.selectedProvider === "moonlight" }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: childrenRect.height
+                    spacing: view.theme.px(8)
+                    Button {
+                        visible: !view.activeDevice
+                        text: "Back"
+                        onClicked: { view.selecting = true; firstType.itemAt(0).forceActiveFocus() }
+                    }
+                    Button {
+                        text: "Save device"
+                        enabled: nameInput.text.trim() !== ""
+                        onClicked: {
+                            gaming.saveDevice(view.activeDevice ? view.activeDevice.id : "", nameInput.text,
+                                              view.selectedProvider, hostInput.text, artInput.text)
+                            deviceDialog.close()
+                        }
+                    }
+                    Button {
+                        visible: !!view.providerFor(view.selectedProvider)?.installed
+                        text: "Open client"
+                        onClicked: { gaming.openClient(view.selectedProvider); deviceDialog.close() }
+                    }
+                    Button {
+                        visible: view.selectedProvider === "moonlight" && !!view.providerFor(view.selectedProvider)?.installed
+                        enabled: hostInput.text.trim() !== "" && streamInput.text.trim() !== ""
+                        text: "Connect"
+                        onClicked: { gaming.connectMoonlight(hostInput.text, streamInput.text); deviceDialog.close() }
+                    }
+                    Button {
+                        visible: view.activeDevice !== null
+                        text: "Remove"
+                        onClicked: { gaming.removeDevice(view.activeDevice.id); deviceDialog.close() }
+                    }
                 }
             }
         }

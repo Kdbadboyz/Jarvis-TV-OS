@@ -8,137 +8,186 @@ Column {
     signal navigate(string page)
     spacing: theme.px(23)
 
-    Timer {
-        interval: 1000
-        running: home.visible
-        repeat: true
-        onTriggered: home.now = new Date()
-    }
+    Timer { interval: 1000; running: home.visible; repeat: true; onTriggered: home.now = new Date() }
 
-    Rectangle {
-        id: hero
-        visible: home.layoutName !== "Horizon"
+    Item {
+        visible: home.layoutName === "Hybrid"
         width: parent.width
-        height: home.theme.px(home.layoutName === "Cinema" ? 382 : 320)
-        color: "#13243a"
-        border.color: home.theme.line
-        clip: true
-        Image {
-            anchors.fill: parent
-            source: "../assets/alpine.webp"
-            fillMode: Image.PreserveAspectCrop
-            verticalAlignment: Image.AlignVCenter
-            horizontalAlignment: Image.AlignRight
-            sourceSize.width: Math.min(1920, hero.width)
-            asynchronous: true
-        }
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "#f0080c14" }
-                GradientStop { position: 0.49; color: "#99101b2a" }
-                GradientStop { position: 1; color: "#10101b2a" }
-            }
-        }
+        height: theme.px(325)
         Column {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: home.theme.px(35)
-            width: parent.width * 0.47
-            spacing: home.theme.px(7)
+            spacing: home.theme.px(4)
             Text {
-                width: parent.width
-                text: home.layoutName === "Cinema" ? "CINEMA" : Qt.formatDate(home.now, "dddd, MMMM d").toUpperCase()
-                color: home.theme.accent
-                font.pixelSize: home.theme.px(16)
+                text: Qt.formatDate(home.now, "dddd, MMMM d")
+                color: home.theme.ice
+                font.pixelSize: home.theme.px(25)
+                font.weight: Font.Medium
+            }
+            Text {
+                text: home.theme.time(home.now)
+                color: home.theme.ice
+                font.pixelSize: home.theme.px(103)
+                font.weight: Font.Light
+            }
+            Text {
+                text: weather.icon + "  " + home.theme.temperature(weather.temperature) + "  " + weather.condition
+                color: home.theme.ice
+                font.pixelSize: home.theme.px(25)
                 font.weight: Font.DemiBold
-                font.letterSpacing: home.theme.px(2)
-                elide: Text.ElideRight
+            }
+            Text {
+                text: weather.location || ""
+                color: home.theme.muted
+                font.pixelSize: home.theme.px(18)
+            }
+        }
+        Column {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: home.theme.px(21)
+            spacing: home.theme.px(9)
+            width: parent.width * 0.43
+            SectionLabel { theme: home.theme; text: "Five-day forecast" }
+            ForecastStrip { theme: home.theme; width: parent.width }
+        }
+    }
+
+    Item {
+        visible: home.layoutName === "Cinema"
+        width: parent.width
+        height: home.theme.px(400)
+        Column {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width * 0.62
+            spacing: home.theme.px(12)
+            Text {
+                text: "Cinema"
+                color: "#fff0e6"
+                font.pixelSize: home.theme.px(104)
+                font.weight: Font.Black
+                font.letterSpacing: -home.theme.px(3)
             }
             Text {
                 width: parent.width
-                text: home.layoutName === "Cinema" ? "Movie night" : Qt.formatTime(home.now, "h:mm AP")
-                color: home.theme.ice
-                font.pixelSize: home.theme.px(home.layoutName === "Cinema" ? 66 : 69)
-                font.weight: Font.DemiBold
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: home.theme.px(28)
-            }
-            Text {
-                width: parent.width
-                text: home.layoutName === "Cinema" ? "Find your next watch in Media." :
-                      weather.icon + "  " + weather.temperature + "  " + weather.condition +
-                      (weather.location ? " · " + weather.location : "")
-                color: home.theme.ice
-                font.pixelSize: home.theme.px(20)
+                text: library.videos.length ? "Your films and videos, on the big screen." : "Bring your own films and videos to the big screen."
+                color: "#f2dcd1"
+                font.pixelSize: home.theme.px(23)
                 wrapMode: Text.WordWrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
             }
             TvButton {
-                theme: home.theme
-                compact: true
-                label: home.layoutName === "Cinema" ? "Browse Media" : "Browse Apps"
-                onInvoked: home.navigate(home.layoutName === "Cinema" ? "Media" : "Apps")
+                theme: home.theme; compact: true; symbol: "media"
+                width: theme.px(195); label: "Browse Media"
+                onInvoked: home.navigate("Media")
             }
         }
+    }
 
-        ForecastStrip {
-            theme: home.theme
-            visible: home.layoutName === "Hybrid" && days.length > 0
-            anchors.bottom: parent.bottom
-            anchors.right: parent.right
-            anchors.margins: home.theme.px(22)
-            width: Math.min(implicitWidth, parent.width * 0.48)
-        }
+    MediaCollection {
+        visible: home.layoutName === "Cinema"
+        theme: home.theme; width: parent.width
+        onConfigure: home.navigate("Media")
+    }
+    AppShelf {
+        visible: home.layoutName === "Cinema" && library.media.length > 0
+        theme: home.theme; width: parent.width; title: "Media apps"; apps: library.media
     }
 
     Column {
         visible: home.layoutName === "Horizon"
         width: parent.width
-        spacing: home.theme.px(13)
-        SectionLabel { theme: home.theme; text: "Your dashboard" }
+        spacing: home.theme.px(16)
+        PageTitle { theme: home.theme; width: parent.width; title: "Horizon"; subtitle: Qt.formatDate(home.now, "dddd, MMMM d") }
         Row {
             width: parent.width
             spacing: home.theme.gap
-            DashboardCard {
-                theme: home.theme
-                width: (parent.width - 2 * parent.spacing) / 3
-                label: "Local time"; value: Qt.formatTime(home.now, "h:mm AP")
-                detail: Qt.formatDate(home.now, "dddd, MMMM d")
+            Rectangle {
+                width: (parent.width - parent.spacing) * 0.63
+                height: home.theme.px(228)
+                radius: home.theme.radius
+                color: "#192f47"
+                border.color: "#3c5670"
+                Column {
+                    anchors.fill: parent; anchors.margins: home.theme.px(17)
+                    spacing: home.theme.px(7)
+                    Text {
+                        text: weather.icon + "  " + home.theme.temperature(weather.temperature) + "   " + (weather.location || "Weather")
+                        color: home.theme.ice
+                        font.pixelSize: home.theme.px(35); font.weight: Font.DemiBold
+                    }
+                    Text {
+                        text: weather.condition + "  ·  Feels like " + home.theme.temperature(weather.feelsLike)
+                        color: home.theme.muted; font.pixelSize: home.theme.px(18)
+                    }
+                    ForecastStrip { theme: home.theme; width: parent.width }
+                }
             }
-            DashboardCard {
-                theme: home.theme
-                width: (parent.width - 2 * parent.spacing) / 3
-                label: weather.location || "Weather"; value: weather.temperature
-                detail: weather.condition + " · Feels like " + weather.feelsLike
-                valueColor: home.theme.accent
-            }
-            DashboardCard {
-                theme: home.theme
-                width: (parent.width - 2 * parent.spacing) / 3
-                label: "Gaming"; value: gaming.devices.length + " saved"
-                detail: "Availability unverified"
+            Column {
+                width: (parent.width - parent.spacing) * 0.37
+                spacing: home.theme.px(12)
+                DashboardCard {
+                    theme: home.theme; width: parent.width; height: home.theme.px(105)
+                    label: "Local time"; value: home.theme.time(home.now)
+                }
+                Row {
+                    width: parent.width
+                    spacing: home.theme.px(10)
+                    TvButton {
+                        width: (parent.width - parent.spacing) / 2; height: home.theme.px(111)
+                        theme: home.theme; panel: true; symbol: "gaming"
+                        label: "Gaming"; detail: gaming.devices.length + " saved"
+                        onInvoked: home.navigate("Gaming")
+                    }
+                    TvButton {
+                        width: (parent.width - parent.spacing) / 2; height: home.theme.px(111)
+                        theme: home.theme; panel: true; symbol: "media"
+                        label: "Media"; detail: library.videos.length ? library.videos.length + " videos" : "Local library"
+                        onInvoked: home.navigate("Media")
+                    }
+                }
             }
         }
     }
-    ForecastStrip {
-        theme: home.theme
-        dashboard: true
-        visible: home.layoutName === "Horizon" && days.length > 0
-        width: Math.min(implicitWidth, parent.width)
-    }
-    AppShelf {
-        theme: home.theme
+
+    Column {
+        visible: home.layoutName !== "Cinema"
         width: parent.width
-        title: home.layoutName === "Cinema" ? "Entertainment apps" : "Favorite apps"
-        apps: home.layoutName === "Cinema" ? library.media : library.favorites
+        spacing: home.theme.px(13)
+        AppShelf {
+            visible: library.favorites.length > 0
+            theme: home.theme; width: parent.width; title: "Favorites"; apps: library.favorites
+        }
+        SectionLabel { visible: library.favorites.length === 0; theme: home.theme; text: "Favorites" }
+        TvButton {
+            visible: library.favorites.length === 0
+            width: parent.width; height: home.theme.px(122)
+            theme: home.theme; panel: true; symbol: "star"
+            label: "Add favorites"; detail: "Choose the apps you use most"
+            onInvoked: home.navigate("Favorites")
+        }
     }
+
     Row {
+        visible: home.layoutName === "Hybrid"
+        width: parent.width
         spacing: home.theme.gap
-        TvButton { theme: home.theme; compact: true; label: "Gaming Hub"; onInvoked: home.navigate("Gaming") }
-        TvButton { theme: home.theme; compact: true; label: "Media"; onInvoked: home.navigate("Media") }
-        TvButton { theme: home.theme; compact: true; label: "Personalize"; onInvoked: home.navigate("Personalization") }
+        Repeater {
+            model: [
+                {name: "Gaming", detail: "Your devices", icon: "gaming", tint: "#182b41"},
+                {name: "Media", detail: "Your local library", icon: "media", tint: "#302133"},
+                {name: "Apps", detail: "Browse installed apps", icon: "apps", tint: "#183036"},
+                {name: "Personalization", detail: "Make this TV yours", icon: "paint", tint: "#242b40"}
+            ]
+            TvButton {
+                required property var modelData
+                theme: home.theme; panel: true
+                width: (home.width - 3 * home.theme.gap) / 4
+                height: theme.px(124)
+                symbol: modelData.icon; label: modelData.name; detail: modelData.detail
+                surfaceColor: modelData.tint
+                onInvoked: home.navigate(modelData.name)
+            }
+        }
     }
 }

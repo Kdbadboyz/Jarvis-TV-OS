@@ -11,6 +11,7 @@ CATEGORY_PRIORITY = [
     "Media",
     "Internet",
     "Productivity",
+    "Creative & CAD",
     "Development",
     "System",
     "Utilities",
@@ -21,8 +22,11 @@ CATEGORY_MAP = {
     "AudioVideo": "Media",
     "Audio": "Media",
     "Video": "Media",
-    "Graphics": "Media",
-    "Photography": "Media",
+    "Graphics": "Creative & CAD",
+    "Photography": "Creative & CAD",
+    "Engineering": "Creative & CAD",
+    "Science": "Creative & CAD",
+    "3DGraphics": "Creative & CAD",
     "Network": "Internet",
     "WebBrowser": "Internet",
     "Email": "Internet",
@@ -69,6 +73,10 @@ def _strip_field_codes(exec_str: str) -> str:
 
 
 def _categorize(categories: list[str]) -> str:
+    if "Game" in categories:
+        return "Games"
+    if {"Engineering", "Science", "3DGraphics", "VectorGraphics", "RasterGraphics", "AudioVideoEditing"}.intersection(categories):
+        return "Creative & CAD"
     for cat in categories:
         if cat in CATEGORY_MAP:
             return CATEGORY_MAP[cat]

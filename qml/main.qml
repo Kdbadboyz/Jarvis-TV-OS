@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
+import QtQuick.Dialogs
 
 import "components"
 import "jarvis"
@@ -20,7 +21,7 @@ ApplicationWindow {
                                         ? "file://" + appConfig.backgroundImage
                                         : wallpapers.length ? wallpapers[wallpaperIndex] : ""
     readonly property string section: ["Personalization", "Advanced"].includes(page) ? "Settings"
-                                      : page === "Favorites" ? "Apps" : page
+                                      : page === "Favorites" ? "Apps" : page === "Providers" ? "Gaming" : page
 
     Theme { id: design; viewportWidth: root.width }
 
@@ -52,18 +53,31 @@ ApplicationWindow {
         onTriggered: root.wallpaperIndex = (root.wallpaperIndex + 1) % root.wallpapers.length
     }
 
+    Image {
+        anchors.fill: parent
+        visible: source !== ""
+        source: root.page !== "Home" ? "" : appConfig.homeLayout === "Cinema" ? "assets/cinema.webp" :
+                appConfig.homeLayout === "Hybrid" && !root.wallpaper ? "assets/alpine.webp" : ""
+        fillMode: Image.PreserveAspectCrop
+        sourceSize.width: Math.min(1920, root.width)
+        asynchronous: true
+    }
+
     Wallpaper {
         anchors.fill: parent
         theme: design
         path: root.wallpaper
         tint: appConfig.backgroundTint
+        visible: root.page !== "Home" || appConfig.homeLayout !== "Cinema"
     }
 
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: "#10203249" }
-            GradientStop { position: 1; color: "#b0080c14" }
+            GradientStop { position: 0; color: "#29080c14" }
+            GradientStop { position: 0.42; color: "#83080c14" }
+            GradientStop { position: 0.82; color: "#f0080c14" }
+            GradientStop { position: 1; color: "#080c14" }
         }
     }
 
@@ -180,10 +194,12 @@ ApplicationWindow {
                 const dx = target.x - origin.x
                 const dy = target.y - origin.y
                 const along = direction * (horizontal ? dx : dy)
-                const across = Math.abs(horizontal ? dy : dx)
-                if (along <= design.px(5) || (horizontal && across > Math.min(current.height, item.height) * 0.45))
+                const centerDistance = Math.abs(horizontal ? dy : dx)
+                const overlap = (horizontal ? item.height + current.height : item.width + current.width) / 2
+                const across = Math.max(0, centerDistance - overlap)
+                if (along <= design.px(5) || (horizontal && centerDistance > Math.min(current.height, item.height) * 0.45))
                     continue
-                const score = along + across * (horizontal ? 4 : 1.5)
+                const score = along + across * 4 + centerDistance * 0.04
                 if (score < bestScore) {
                     bestScore = score
                     best = item
@@ -209,7 +225,7 @@ ApplicationWindow {
             id: header
             width: parent.width
             height: design.px(91)
-            color: "#f00b121e"
+            color: root.page === "Home" ? "#bd080c14" : "#f00b121e"
             Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
@@ -254,13 +270,14 @@ ApplicationWindow {
                     TvButton {
                         required property string modelData
                         theme: design
-                        width: Math.min(design.px(102), Math.max(design.px(65),
+                        width: Math.min(design.px(140), Math.max(design.px(86),
                             (header.width - 2 * (wordmark.width + design.px(58)) - 4 * nav.spacing) / 5))
-                        height: design.px(42)
+                        height: design.px(48)
                         compact: true
                         navigation: true
                         selected: root.section === modelData
                         label: modelData
+                        symbol: modelData.toLowerCase()
                         onInvoked: root.go(modelData, true)
                     }
                 }
@@ -285,11 +302,12 @@ ApplicationWindow {
                 sourceComponent: {
                     switch (root.page) {
                     case "Gaming": return gamingPage
+                    case "Providers": return providersPage
                     case "Media": return mediaPage
                     case "Apps":
                     case "Favorites": return appsPage
-                    case "Settings":
-                    case "Advanced": return settingsPage
+                    case "Settings": return settingsPage
+                    case "Advanced": return advancedPage
                     case "Personalization": return personalizePage
                     default: return homePage
                     }
@@ -302,32 +320,77 @@ ApplicationWindow {
         id: homePage
         HomeView { theme: design; layoutName: appConfig.homeLayout; onNavigate: page => root.go(page, false) }
     }
-    Component { id: gamingPage; GamingView { theme: design } }
+    Component { id: gamingPage; GamingView { theme: design; onNavigate: page => root.go(page, false) } }
+    FolderDialog {
+        id: mediaFolderDialog
+        title: "Choose a media folder"
+        onAccepted: {
+            const url = selectedFolder.toString()
+            if (url.startsWith("file://"))
+                appConfig.mediaFolder = decodeURIComponent(url.slice(7))
+        }
+    }
     Component {
         id: mediaPage
         Column {
             spacing: design.px(22)
-            PageTitle { theme: design; title: "Media"; subtitle: "Your installed media and creative apps."; width: parent.width }
-            AppShelf { theme: design; width: parent.width; title: "Media apps"; apps: library.media }
+            PageTitle { theme: design; title: "Media"; subtitle: "Your videos and entertainment apps."; width: parent.width }
+            MediaCollection { theme: design; width: parent.width; immersive: true; onConfigure: mediaFolderDialog.open() }
+            Row {
+                visible: appConfig.mediaFolder !== ""
+                spacing: design.gap
+                TvButton { theme: design; compact: true; width: theme.px(185); label: "Change folder"; symbol: "folder"; onInvoked: mediaFolderDialog.open() }
+                TvButton { theme: design; compact: true; label: "Refresh"; symbol: "update"; onInvoked: library.refreshVideos() }
+                TvButton { theme: design; compact: true; width: theme.px(185); label: "Clear folder"; onInvoked: appConfig.mediaFolder = "" }
+            }
+            AppShelf { visible: library.media.length > 0; theme: design; width: parent.width; title: "Media apps"; apps: library.media }
+        }
+    }
+    Component {
+        id: providersPage
+        Column {
+            spacing: design.px(21)
+            PageTitle { theme: design; width: parent.width; title: "Streaming setup"; subtitle: "Set up pairing, controllers and streaming in your installed client." }
+            TileGrid {
+                width: parent.width; theme: design
+                tiles: gaming.providers.map(provider => ({
+                    name: provider.name, detail: provider.planned ? "Integration planned" : provider.description +
+                        " · " + (provider.installed ? "Client available" : "Client not installed"),
+                    symbol: "gaming", dimmed: !provider.installed, provider: provider.id
+                }))
+                onChosen: tile => gaming.openClient(tile.provider)
+            }
+            Text { text: gaming.status; color: design.muted; font.pixelSize: design.px(17) }
         }
     }
     Component {
         id: appsPage
         Column {
             property bool editing: root.page === "Favorites"
+            property bool showDesktop: editing
             spacing: design.px(20)
             PageTitle {
                 theme: design; width: parent.width
                 title: parent.editing ? "Edit favorites" : "Apps"
                 subtitle: parent.editing ? "Select an app to add or remove it from Home." : "Browse the apps installed on this TV."
             }
-            TvButton {
-                theme: design; compact: true
-                label: parent.editing ? "Done" : "Edit favorites"
-                onInvoked: parent.editing ? root.goBack() : root.go("Favorites", false)
+            Row {
+                spacing: design.gap
+                TvButton {
+                    theme: design; compact: true; symbol: "star"; width: theme.px(180)
+                    label: parent.parent.editing ? "Done" : "Edit favorites"
+                    onInvoked: parent.parent.editing ? root.goBack() : root.go("Favorites", false)
+                }
+                TvButton {
+                    visible: !parent.parent.editing
+                    theme: design; compact: true; symbol: "apps"; width: theme.px(231)
+                    label: parent.parent.showDesktop ? "Hide desktop apps" : "Show desktop apps"
+                    onInvoked: parent.parent.showDesktop = !parent.parent.showDesktop
+                }
             }
             Repeater {
-                model: library.groups
+                model: parent.showDesktop ? library.groups :
+                       library.groups.filter(group => ["Games", "Media", "Internet"].includes(group.title))
                 AppShelf {
                     required property var modelData
                     width: parent.width
@@ -341,7 +404,14 @@ ApplicationWindow {
         id: settingsPage
         SettingsView {
             theme: design
-            advanced: root.page === "Advanced"
+            onNavigate: page => root.go(page, false)
+            onLegacy: legacySettings.visible = true
+        }
+    }
+    Component {
+        id: advancedPage
+        SystemDashboard {
+            theme: design
             onNavigate: page => root.go(page, false)
             onLegacy: legacySettings.visible = true
         }

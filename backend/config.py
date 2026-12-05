@@ -16,6 +16,9 @@ DEFAULTS = {
     "highlightColor": "#70CAFF",
     "homeLayout": "Hybrid",
     "reducedMotion": False,
+    "temperatureUnit": "C",
+    "clock24Hour": False,
+    "mediaFolder": "",
     "favoriteIds": None,
     "gamingDevices": [],
     "autoAccentColor": False,
@@ -77,6 +80,31 @@ class AppConfig(QObject):
         self._set("reducedMotion", value)
 
     reducedMotion = Property(bool, _get_reduced_motion, _set_reduced_motion, notify=configChanged)
+
+    @Property(str, notify=configChanged)
+    def temperatureUnit(self):
+        return "F" if self._data.get("temperatureUnit") == "F" else "C"
+
+    @temperatureUnit.setter
+    def temperatureUnit(self, value):
+        if value in ("C", "F"):
+            self._set("temperatureUnit", value)
+
+    @Property(bool, notify=configChanged)
+    def clock24Hour(self):
+        return bool(self._data.get("clock24Hour"))
+
+    @clock24Hour.setter
+    def clock24Hour(self, value):
+        self._set("clock24Hour", bool(value))
+
+    @Property(str, notify=configChanged)
+    def mediaFolder(self):
+        return self._data.get("mediaFolder", "")
+
+    @mediaFolder.setter
+    def mediaFolder(self, value):
+        self._set("mediaFolder", value)
 
     def _get_scale(self):
         return float(self._data.get("scale", 1.0))

@@ -17,3 +17,5 @@ Reuse the launcher, X11 Menu listener, fullscreen logic, weather and desktop dis
 The alpine hero is original generated artwork stored as a compressed local WebP. Application icons come from the installed desktop theme. There are no runtime artwork downloads.
 
 The first redesign release gives each device its own preferences and provides a Gaming Hub that hands off to installed clients. Presence, native pairing, centralized updates, OS provisioning and PIN-protected administration remain future work. Physical controllers need a platform mapping that emits directional and activation keys.
+
+The refined Cinema and Media pages scan a user-selected local folder for supported videos. Matching JPG, PNG or WebP sidecars supply artwork, and the desktop's configured player opens the file. No viewing history or recommendation data is created. The theater artwork is original generated artwork stored locally as WebP. Jarvis line icons are drawn locally in QML.

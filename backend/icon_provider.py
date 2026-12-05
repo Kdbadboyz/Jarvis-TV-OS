@@ -1,5 +1,5 @@
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtQuick import QQuickImageProvider
 
 
@@ -23,6 +23,16 @@ class IconProvider(QQuickImageProvider):
                 if icon.isNull():
                     pm = QPixmap(target)
                     pm.fill(Qt.transparent)
+                    painter = QPainter(pm)
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                    painter.scale(w / 64, h / 64)
+                    painter.setPen(QPen(QColor("#70CAFF"), 2))
+                    painter.setBrush(QColor("#182434"))
+                    painter.drawRoundedRect(8, 8, 48, 48, 10, 10)
+                    for x in (22, 36):
+                        for y in (22, 36):
+                            painter.drawRoundedRect(x, y, 7, 7, 2, 2)
+                    painter.end()
                     return pm
                 return icon.pixmap(target)
             return pixmap.scaled(target, Qt.KeepAspectRatio, Qt.SmoothTransformation)

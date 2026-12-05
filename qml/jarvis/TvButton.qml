@@ -6,23 +6,27 @@ Rectangle {
     required property string label
     property string detail: ""
     property string icon: ""
+    property string symbol: ""
+    property bool dimmed: false
+    property color surfaceColor: theme.surface
     property string artwork: ""
     property string mark: ""
     property bool selected: false
     property bool compact: false
     property bool panel: false
+    property bool largeTitle: false
     property bool navigation: false
     readonly property bool tvControl: true
     signal invoked()
 
-    implicitWidth: theme.px(panel ? 280 : 152)
-    implicitHeight: theme.px(compact ? 50 : panel ? 114 : 128)
+    implicitWidth: theme.px(panel ? 280 : 164)
+    implicitHeight: theme.px(compact ? 51 : panel ? 132 : 140)
     radius: compact ? height / 2 : theme.radius
     color: activeFocus || pointer.containsMouse ? "#243a50" :
-           selected ? "#213247" : navigation ? "transparent" : theme.surface
+           selected ? "#213247" : navigation ? "transparent" : surfaceColor
     border.color: activeFocus ? theme.accent : selected ? "#46637e" : navigation ? "transparent" : theme.line
     border.width: theme.px(activeFocus ? 2 : 1)
-    scale: activeFocus && !compact && theme.motion ? 1.024 : 1
+    scale: activeFocus && !compact && theme.motion ? 1.045 : 1
     z: activeFocus ? 2 : 0
     Accessible.role: Accessible.Button
     Accessible.name: label
@@ -42,31 +46,75 @@ Rectangle {
         opacity: 0.28
     }
 
+    Rectangle {
+        z: -1
+        visible: !control.compact
+        x: -control.theme.px(3)
+        y: control.theme.px(5)
+        width: control.width + control.theme.px(6)
+        height: control.height + control.theme.px(2)
+        radius: control.radius + control.theme.px(2)
+        color: "#40000000"
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -control.theme.px(5)
+        radius: control.radius
+        visible: control.activeFocus && !control.compact
+        color: "transparent"
+        border.color: Qt.alpha(control.theme.accent, 0.22)
+    }
+
+    Row {
+        visible: control.compact
+        anchors.centerIn: parent
+        spacing: control.theme.px(8)
+        JarvisIcon {
+            visible: control.symbol !== ""
+            symbol: control.symbol
+            width: control.theme.px(19); height: width
+            ink: control.selected || control.activeFocus ? control.theme.accent : control.theme.muted
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Text {
+            text: control.label
+            color: control.dimmed ? control.theme.muted : control.theme.ice
+            font.pixelSize: control.theme.px(18)
+            font.weight: Font.DemiBold
+        }
+    }
+
     Column {
+        visible: !control.compact
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: control.theme.px(12)
-        spacing: control.theme.px(5)
+        anchors.margins: control.theme.px(16)
+        spacing: control.theme.px(7)
         Image {
-            visible: !control.compact && control.icon !== ""
+            visible: control.icon !== ""
             anchors.horizontalCenter: parent.horizontalCenter
-            width: control.theme.px(42)
+            width: control.theme.px(66)
             height: width
-            sourceSize.width: width
-            sourceSize.height: height
+            sourceSize: Qt.size(Math.max(128, width), Math.max(128, width))
             source: control.icon
-            asynchronous: true
+        }
+        JarvisIcon {
+            visible: control.symbol !== ""
+            symbol: control.symbol
+            width: control.theme.px(24); height: width
+            ink: control.dimmed ? control.theme.muted : control.theme.accent
         }
         Text {
             width: parent.width
             horizontalAlignment: control.panel ? Text.AlignLeft : Text.AlignHCenter
             text: control.label
-            color: control.activeFocus ? "#ffffff" : control.theme.ice
+            color: control.dimmed ? control.theme.muted : control.theme.ice
             font.family: control.theme.family
-            font.pixelSize: control.theme.px(control.compact ? 17 : 18)
+            font.pixelSize: control.theme.px(control.largeTitle ? 32 : control.panel ? 21 : 19)
             font.weight: Font.DemiBold
-            maximumLineCount: control.panel || control.compact ? 1 : 2
+            maximumLineCount: control.panel ? 1 : 2
             wrapMode: Text.Wrap
             elide: Text.ElideRight
         }
@@ -76,7 +124,7 @@ Rectangle {
             horizontalAlignment: control.panel ? Text.AlignLeft : Text.AlignHCenter
             text: control.detail
             color: control.theme.muted
-            font.pixelSize: control.theme.px(14)
+            font.pixelSize: control.theme.px(16)
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight

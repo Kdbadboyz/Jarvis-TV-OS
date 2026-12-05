@@ -6,12 +6,13 @@ Column {
     required property string title
     required property var apps
     property bool editing: false
+    property int maxColumns: 7
     spacing: theme.px(12)
 
     SectionLabel { theme: shelf.theme; text: shelf.title }
     Grid {
         width: parent.width
-        columns: Math.max(1, Math.min(7, Math.floor((width + spacing) / (shelf.theme.px(153) + spacing))))
+        columns: Math.max(1, Math.min(shelf.maxColumns, Math.floor((width + spacing) / (shelf.theme.px(183) + spacing))))
         spacing: shelf.theme.gap
         Repeater {
             model: shelf.apps
@@ -19,7 +20,7 @@ Column {
                 required property var modelData
                 theme: shelf.theme
                 width: Math.floor((shelf.width - (parent.columns - 1) * parent.spacing) / parent.columns)
-                height: theme.px(104)
+                height: theme.px(152)
                 label: modelData.name
                 icon: modelData.icon_source
                 mark: shelf.editing && library.favorites.some(app => app.desktop_id === modelData.desktop_id) ? "★" : ""

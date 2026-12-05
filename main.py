@@ -16,6 +16,7 @@ from backend.launcher import AppLauncher
 from backend.gaming import GamingHub
 from backend.library import Library
 from backend.models import discover_applications
+from backend.system_status import SystemStatus
 from backend.weather import WeatherProvider
 from backend.x11 import activate_by_name
 
@@ -37,6 +38,7 @@ def main():
     launcher.launched.connect(config.recordLaunch)
     library = Library(all_apps, config, launcher)
     gaming = GamingHub(config, launcher)
+    status = SystemStatus()
 
     weather = WeatherProvider(config.weatherLocation)
 
@@ -44,6 +46,7 @@ def main():
     ctx.setContextProperty("appConfig", config)
     ctx.setContextProperty("library", library)
     ctx.setContextProperty("gaming", gaming)
+    ctx.setContextProperty("systemStatus", status)
     ctx.setContextProperty("appLauncher", launcher)
     ctx.setContextProperty("weather", weather)
 

@@ -17,6 +17,8 @@ Grid {
             label: modelData.name
             detail: modelData.detail
             mark: modelData.mark || ""
+            symbol: modelData.symbol || ""
+            dimmed: modelData.dimmed || false
             artwork: modelData.artwork || ""
             onInvoked: grid.chosen(modelData)
         }
