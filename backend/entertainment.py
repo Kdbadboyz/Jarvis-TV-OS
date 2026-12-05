@@ -49,6 +49,7 @@ class Entertainment(QObject):
         super().__init__()
         self.config = config
         self.launcher = launcher
+        launcher.launchFailed.connect(self._launch_failed)
         self._message = ""
         self._installed = set()
         self._installed_ready = False
@@ -83,7 +84,7 @@ class Entertainment(QObject):
         if self._flatpak and self._inspection.state() == QProcess.ProcessState.NotRunning:
             self._inspection.start(self._flatpak, ["list", "--user", "--app", "--columns=application"])
         if self._flatpak and self._remote.state() == QProcess.ProcessState.NotRunning:
-            self._remote.start(self._flatpak, ["remotes", "--user", "--columns=name"])
+            self._remote.start(self._flatpak, ["remotes", "--user", "--columns=name,url"])
 
     def _inspect(self, code, _):
         self._installed_ready = code == 0
@@ -91,7 +92,11 @@ class Entertainment(QObject):
         self.changed.emit()
 
     def _inspect_remote(self, code, _):
-        self._remote_ready = code == 0 and "flathub" in bytes(self._remote.readAllStandardOutput()).decode().split()
+        rows = [line.split() for line in bytes(self._remote.readAllStandardOutput()).decode().splitlines()]
+        urls = {"https://dl.flathub.org/repo", "https://flathub.org/repo"}
+        self._remote_ready = code == 0 and any(
+            len(row) >= 2 and row[0] == "flathub" and row[1].rstrip("/") in urls for row in rows
+        )
         self.changed.emit()
 
     @Property("QVariantList", notify=changed)
@@ -183,6 +188,11 @@ class Entertainment(QObject):
             return
         self._transaction.start(self._flatpak, args)
         self.report(action.capitalize() + " in progress…")
+
+    @Slot(str, str)
+    def _launch_failed(self, key, message):
+        if key.startswith("jarvis:"):
+            self.report(message)
 
     def _finish(self, code, _):
         output = bytes(self._transaction.readAllStandardOutput()).decode(errors="replace").strip().splitlines()

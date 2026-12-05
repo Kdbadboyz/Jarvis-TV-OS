@@ -1,5 +1,7 @@
 # LauncherTV
 
+[Phase 3 integration and verification guide](docs/phase-3.md) covers platform dependencies, app and media integrations, and validation.
+
 Jarvis TV’s [product vision and roadmap](docs/vision.md) describe the launcher redesign and the standalone TV OS direction.
 
 **An open-source, lightweight Android TV-style launcher for Linux desktops.**

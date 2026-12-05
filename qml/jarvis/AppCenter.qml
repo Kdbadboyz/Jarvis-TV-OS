@@ -32,6 +32,12 @@ Column {
             onInvoked: { shortcutName.text = ""; shortcutUrl.text = ""; shortcut.open() }
         }
         TvButton {
+            theme: center.theme; compact: true; symbol: "star"; width: theme.px(220)
+            label: "Reorder favorites"
+            visible: center.editing && library.favorites.length > 1
+            onInvoked: orderDialog.open()
+        }
+        TvButton {
             theme: center.theme; compact: true; symbol: "star"; width: theme.px(195)
             label: center.editing ? "Done editing" : "Edit favorites"
             onInvoked: center.editing = !center.editing
@@ -86,6 +92,29 @@ Column {
         text: entertainment.message
         color: center.theme.ice; font.pixelSize: center.theme.px(18)
         width: parent.width; wrapMode: Text.WordWrap
+    }
+
+    Dialog {
+        id: orderDialog
+        anchors.centerIn: Overlay.overlay; modal: true; width: center.theme.px(570)
+        title: "Reorder favorites"
+        standardButtons: Dialog.Close
+        property string selected: ""
+        onOpened: { selected = library.favorites[0]?.desktop_id || ""; ordered.forceActiveFocus() }
+        contentItem: ColumnLayout {
+            ComboBox {
+                id: ordered
+                Layout.fillWidth: true
+                model: library.favorites
+                textRole: "name"; valueRole: "desktop_id"
+                currentIndex: Math.max(0, library.favorites.findIndex(app => app.desktop_id === orderDialog.selected))
+                onActivated: orderDialog.selected = currentValue
+            }
+            RowLayout {
+                Button { text: "Move earlier"; onClicked: library.moveFavorite(orderDialog.selected, -1) }
+                Button { text: "Move later"; onClicked: library.moveFavorite(orderDialog.selected, 1) }
+            }
+        }
     }
 
     Dialog {

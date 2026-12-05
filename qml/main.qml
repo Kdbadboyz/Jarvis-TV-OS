@@ -20,6 +20,9 @@ ApplicationWindow {
     readonly property string wallpaper: appConfig.backgroundImage
                                         ? "file://" + appConfig.backgroundImage
                                         : wallpapers.length ? wallpapers[wallpaperIndex] : ""
+    readonly property color sectionGlow: section === "Media" ? Qt.tint(design.glow, "#62bc5529") :
+        section === "Gaming" ? Qt.tint(design.glow, "#63279f91") :
+        section === "Apps" ? Qt.tint(design.glow, "#573b69c1") : design.glow
     readonly property string section: ["Personalization", "Advanced", "Themes"].includes(page) ? "Settings"
                                       : page === "Favorites" ? "Apps" : page === "Providers" ? "Gaming" : page
 
@@ -74,7 +77,7 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.alpha(design.glow, root.page === "Home" ? 0.16 : 0.32) }
+            GradientStop { position: 0; color: Qt.alpha(root.sectionGlow, root.page === "Home" ? 0.32 : 0.36) }
             GradientStop { position: 0.42; color: Qt.alpha(design.obsidian, 0.53) }
             GradientStop { position: 0.82; color: Qt.alpha(design.obsidian, 0.94) }
             GradientStop { position: 1; color: design.obsidian }

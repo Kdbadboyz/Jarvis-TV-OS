@@ -158,8 +158,8 @@ Column {
     TileGrid {
         visible: home.layoutName === "Horizon" && gaming.devices.length > 0
         width: parent.width; theme: home.theme
-        tiles: gaming.devices.slice(0, 4).map(device => ({name: device.name, detail: device.availability, symbol: "gaming"}))
-        onChosen: home.navigate("Gaming")
+        tiles: gaming.devices.slice(0, 4).map(device => ({name: device.name, detail: device.availability, symbol: "gaming", key: device.id}))
+        onChosen: tile => { gaming.selectDevice(tile.key); home.navigate("Gaming") }
     }
     DashboardCard {
         visible: home.layoutName === "Horizon" && appConfig.showSystemWidget
@@ -210,5 +210,12 @@ Column {
     AppShelf {
         visible: home.layoutName === "Hybrid" && appConfig.showRecents && library.recents.length > 0
         theme: home.theme; width: parent.width; title: "Recently opened apps"; apps: library.recents
+    }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        text: entertainment.message
+        visible: text !== ""
+        color: home.theme.ice
+        font.pixelSize: home.theme.px(17)
     }
 }

@@ -9,7 +9,7 @@ Column {
     spacing: theme.px(17)
     Repeater {
         model: [
-            {name: library.resumeSupported ? "Continue watching · mpv" : "Recently opened", items: collection.showHistory ? library.recentlyOpened.slice(0, 8) : []},
+            {name: library.resumeSupported ? "Recently opened · Resume with mpv" : "Recently opened", items: collection.showHistory ? library.recentlyOpened.slice(0, 8) : []},
             {name: "Movies", items: library.videos.filter(item => item.kind === "Movies")},
             {name: "TV shows", items: library.videos.filter(item => item.kind === "TV shows")},
             {name: "Music", items: library.videos.filter(item => item.kind === "Music")}

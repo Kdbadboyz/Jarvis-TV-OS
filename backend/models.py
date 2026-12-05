@@ -55,6 +55,8 @@ CATEGORY_MAP = {
 
 DESKTOP_DIRS = [
     Path("/usr/share/applications"),
+    Path("/var/lib/flatpak/exports/share/applications"),
+    Path.home() / ".local" / "share" / "flatpak" / "exports" / "share" / "applications",
     Path.home() / ".local" / "share" / "applications",
 ]
 

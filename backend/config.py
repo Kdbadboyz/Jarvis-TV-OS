@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot, Property, Qt
@@ -61,8 +62,15 @@ class AppConfig(QObject):
 
     def _save(self):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(CONFIG_FILE, "w") as f:
-            json.dump(self._data, f, indent=2)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=CONFIG_DIR, delete=False) as file:
+                temporary = Path(file.name)
+                json.dump(self._data, file, indent=2)
+            temporary.replace(CONFIG_FILE)
+        finally:
+            if temporary:
+                temporary.unlink(missing_ok=True)
 
     def _set(self, key, value):
         if self._data.get(key) != value:
@@ -175,7 +183,7 @@ class AppConfig(QObject):
     def _set_highlight(self, v):
         if QColor(v).isValid():
             if not self.autoAccentColor:
-                self._data["useCustomAccent"] = True
+                self.useCustomAccent = True
             self._set("highlightColor", v)
 
     highlightColor = Property(str, _get_highlight, _set_highlight, notify=configChanged)

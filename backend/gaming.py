@@ -35,6 +35,7 @@ class GamingHub(QObject):
         self._launcher = launcher
         self._status = ""
         self._states = {}
+        self._selected_device = ""
         self._discovered = []
         self.probeFinished.connect(self._apply_probe)
         self.discoverFinished.connect(self._apply_discovery)
@@ -43,6 +44,8 @@ class GamingHub(QObject):
         self._session.started.connect(self._session_started)
         self._session.errorOccurred.connect(self._session_error)
         self._session.finished.connect(self._session_finished)
+        self._session.readyReadStandardOutput.connect(self._session.readAllStandardOutput)
+        self._session.readyReadStandardError.connect(self._session.readAllStandardError)
 
     def _client(self, key):
         for provider, _, commands, _ in PROVIDERS:
@@ -62,6 +65,16 @@ class GamingHub(QObject):
     def devices(self):
         return [dict(device, availability=self._states.get(device["id"], "Unverified"))
                 for device in self._config.gaming_devices()]
+
+    @Slot(str)
+    def selectDevice(self, device_id):
+        self._selected_device = device_id
+
+    @Slot(result=str)
+    def takeSelectedDevice(self):
+        selected = self._selected_device
+        self._selected_device = ""
+        return selected
 
     @Property("QVariantList", notify=changed)
     def discovered(self):
@@ -197,8 +210,10 @@ class GamingHub(QObject):
         if not client:
             self._report("This provider has no installed client.")
             return
-        self._launcher.launch(shlex.quote(client), "__gaming_" + provider, Path(client).name)
-        self._report("Opening client. Complete pairing, controller setup or streaming settings in the client.")
+        if self._launcher.launch_command(shlex.quote(client), "__gaming_" + provider, Path(client).name):
+            self._report("Opening client. Complete pairing, controller setup or streaming settings in the client.")
+        else:
+            self._report("The gaming client could not start.")
 
     @Slot(str, str, str)
     def connectMoonlight(self, host, app, device_id):

@@ -10,6 +10,7 @@ from . import x11
 
 class AppLauncher(QObject):
     launched = Signal(str)
+    launchFailed = Signal(str, str)
     settingsRequested = Signal()
     loadingChanged = Signal()
 
@@ -67,12 +68,18 @@ class AppLauncher(QObject):
                 stderr=subprocess.DEVNULL,
             )
             self.launched.emit(desktop_id)
+            threading.Thread(target=self._wait_for_exit, args=(proc, desktop_id), daemon=True).start()
 
             self.fullscreen_process(proc.pid, windows_before)
             return True
         except (OSError, ValueError, IndexError):
             self._set_loading_id("")
             return False
+
+    def _wait_for_exit(self, process, desktop_id):
+        code = process.wait()
+        if code > 0:
+            self.launchFailed.emit(desktop_id, f"App exited with status {code}. Check the installed client or browser.")
 
     def fullscreen_process(self, pid, windows_before):
         threading.Thread(

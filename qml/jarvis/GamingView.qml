@@ -20,6 +20,11 @@ Column {
         {id: "cloud", name: "Xbox Cloud Gaming", icon: "network"},
         {id: "geforce", name: "GeForce NOW", icon: "gaming"}
     ]
+    Component.onCompleted: {
+        const id = gaming.takeSelectedDevice()
+        const device = gaming.devices.find(item => item.id === id)
+        if (device) Qt.callLater(view.present, device)
+    }
     function typeFor(key) { return types.find(type => type.id === key) || types[0] }
     function providerFor(key) { return gaming.providers.find(provider => provider.id === key) }
 
