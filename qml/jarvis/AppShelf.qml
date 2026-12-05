@@ -23,6 +23,8 @@ Column {
                 height: theme.px(152)
                 label: modelData.name
                 icon: modelData.icon_source
+                symbol: modelData.desktop_id.startsWith("jarvis:") ? "media" : ""
+                surfaceColor: modelData.color || theme.surface
                 mark: shelf.editing && library.favorites.some(app => app.desktop_id === modelData.desktop_id) ? "★" : ""
                 opacity: appLauncher.loadingId === modelData.desktop_id ? 0.6 : 1
                 onInvoked: shelf.editing ? library.toggleFavorite(modelData.desktop_id) : library.launch(modelData.desktop_id)

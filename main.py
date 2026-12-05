@@ -14,6 +14,7 @@ from backend.hotkey import HomeKeyListener
 from backend.icon_provider import IconProvider
 from backend.launcher import AppLauncher
 from backend.gaming import GamingHub
+from backend.entertainment import Entertainment
 from backend.library import Library
 from backend.models import discover_applications
 from backend.system_status import SystemStatus
@@ -36,7 +37,8 @@ def main():
 
     launcher = AppLauncher()
     launcher.launched.connect(config.recordLaunch)
-    library = Library(all_apps, config, launcher)
+    entertainment = Entertainment(config, launcher)
+    library = Library(all_apps, config, launcher, entertainment)
     gaming = GamingHub(config, launcher)
     status = SystemStatus()
 
@@ -45,6 +47,7 @@ def main():
     ctx = engine.rootContext()
     ctx.setContextProperty("appConfig", config)
     ctx.setContextProperty("library", library)
+    ctx.setContextProperty("entertainment", entertainment)
     ctx.setContextProperty("gaming", gaming)
     ctx.setContextProperty("systemStatus", status)
     ctx.setContextProperty("appLauncher", launcher)

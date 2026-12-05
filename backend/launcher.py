@@ -33,9 +33,12 @@ class AppLauncher(QObject):
 
     @Slot(str, str, str)
     def launch(self, exec_cmd: str, desktop_id: str = "", wm_class: str = ""):
+        self.launch_command(exec_cmd, desktop_id, wm_class)
+
+    def launch_command(self, exec_cmd, desktop_id="", wm_class=""):
         if exec_cmd == "__settings__":
             self.settingsRequested.emit()
-            return
+            return True
 
         self._set_loading_id(desktop_id)
 
@@ -45,7 +48,8 @@ class AppLauncher(QObject):
                 self._fullscreen_window(existing)
                 x11.activate_window(existing)
                 self._set_loading_id("")
-                return
+                self.launched.emit(desktop_id)
+                return True
 
         try:
             parts = shlex.split(exec_cmd)
@@ -65,8 +69,10 @@ class AppLauncher(QObject):
             self.launched.emit(desktop_id)
 
             self.fullscreen_process(proc.pid, windows_before)
-        except FileNotFoundError:
+            return True
+        except (OSError, ValueError, IndexError):
             self._set_loading_id("")
+            return False
 
     def fullscreen_process(self, pid, windows_before):
         threading.Thread(

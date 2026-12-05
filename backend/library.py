@@ -10,9 +10,11 @@ class Library(QObject):
     favoritesChanged = Signal()
     videosChanged = Signal()
 
-    def __init__(self, apps, config, launcher):
+    def __init__(self, apps, config, launcher, entertainment):
         super().__init__()
-        self._apps = apps
+        self._apps = dict(apps)
+        self.entertainment = entertainment
+        entertainment.changed.connect(self.favoritesChanged)
         self._config = config
         self._launcher = launcher
         self._groups = {}
@@ -41,16 +43,28 @@ class Library(QObject):
     def media(self):
         return self._groups.get("Media", [])
 
+    def _get_apps(self, keys):
+        result = []
+        for key in keys:
+            item = self._apps.get(key) or self.entertainment.entry(key)
+            if item:
+                result.append(item)
+        return result
+
+    @Property("QVariantList", notify=favoritesChanged)
+    def recents(self):
+        return self._get_apps(self._config.entries("appHistory")[:8])
+
     @Property("QVariantList", notify=favoritesChanged)
     def favorites(self):
         ids = self._config.favorite_ids()
         if ids is None:
             return []
-        return [self._apps[key] for key in ids if key in self._apps]
+        return self._get_apps(ids)
 
     @Slot(str)
     def toggleFavorite(self, key):
-        if key not in self._apps:
+        if key not in self._apps and not self.entertainment.entry(key):
             return
         ids = [app["desktop_id"] for app in self.favorites]
         if key in ids:
@@ -59,6 +73,18 @@ class Library(QObject):
             ids.append(key)
         self._config.set_favorites(ids)
         self.favoritesChanged.emit()
+
+    @Slot(str, int)
+    def moveFavorite(self, key, direction):
+        ids = [app["desktop_id"] for app in self.favorites]
+        if key not in ids or direction not in (-1, 1):
+            return
+        source = ids.index(key)
+        target = source + direction
+        if 0 <= target < len(ids):
+            ids[source], ids[target] = ids[target], ids[source]
+            self._config.set_favorites(ids)
+            self.favoritesChanged.emit()
 
     def _update_source(self):
         if self._source != self._config.mediaFolder:
@@ -102,5 +128,7 @@ class Library(QObject):
     @Slot(str)
     def launch(self, key):
         app = self._apps.get(key)
-        if app:
+        if key.startswith("jarvis:"):
+            self.entertainment.launch(key)
+        elif app:
             self._launcher.launch(app["exec_cmd"], key, app.get("wm_class", ""))

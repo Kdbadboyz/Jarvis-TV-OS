@@ -366,40 +366,7 @@ ApplicationWindow {
     }
     Component {
         id: appsPage
-        Column {
-            property bool editing: root.page === "Favorites"
-            property bool showDesktop: editing
-            spacing: design.px(20)
-            PageTitle {
-                theme: design; width: parent.width
-                title: parent.editing ? "Edit favorites" : "Apps"
-                subtitle: parent.editing ? "Select an app to add or remove it from Home." : "Browse the apps installed on this TV."
-            }
-            Row {
-                spacing: design.gap
-                TvButton {
-                    theme: design; compact: true; symbol: "star"; width: theme.px(180)
-                    label: parent.parent.editing ? "Done" : "Edit favorites"
-                    onInvoked: parent.parent.editing ? root.goBack() : root.go("Favorites", false)
-                }
-                TvButton {
-                    visible: !parent.parent.editing
-                    theme: design; compact: true; symbol: "apps"; width: theme.px(231)
-                    label: parent.parent.showDesktop ? "Hide desktop apps" : "Show desktop apps"
-                    onInvoked: parent.parent.showDesktop = !parent.parent.showDesktop
-                }
-            }
-            Repeater {
-                model: parent.showDesktop ? library.groups :
-                       library.groups.filter(group => ["Games", "Media", "Internet"].includes(group.title))
-                AppShelf {
-                    required property var modelData
-                    width: parent.width
-                    theme: design; title: modelData.title; apps: modelData.apps
-                    editing: root.page === "Favorites"
-                }
-            }
-        }
+        AppCenter { theme: design; editing: root.page === "Favorites" }
     }
     Component {
         id: settingsPage
