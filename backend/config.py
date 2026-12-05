@@ -13,7 +13,11 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 DEFAULTS = {
     "scale": 1.0,
-    "highlightColor": "#5EB8FF",
+    "highlightColor": "#70CAFF",
+    "homeLayout": "Hybrid",
+    "reducedMotion": False,
+    "favoriteIds": None,
+    "gamingDevices": [],
     "autoAccentColor": False,
     "backgroundTint": 0.75,
     "backgroundImage": "",
@@ -30,7 +34,7 @@ class AppConfig(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._data = dict(DEFAULTS)
+        self._data = {**DEFAULTS, "launchCounts": {}, "gamingDevices": []}
         self._load()
 
     # ── persistence ──────────────────────────────────────────────
@@ -56,6 +60,24 @@ class AppConfig(QObject):
 
     # ── QML properties (all share configChanged for simplicity) ──
 
+    def _get_home_layout(self):
+        value = self._data.get("homeLayout")
+        return value if value in ("Hybrid", "Cinema", "Horizon") else "Hybrid"
+
+    def _set_home_layout(self, value):
+        if value in ("Hybrid", "Cinema", "Horizon"):
+            self._set("homeLayout", value)
+
+    homeLayout = Property(str, _get_home_layout, _set_home_layout, notify=configChanged)
+
+    def _get_reduced_motion(self):
+        return bool(self._data.get("reducedMotion", False))
+
+    def _set_reduced_motion(self, value):
+        self._set("reducedMotion", value)
+
+    reducedMotion = Property(bool, _get_reduced_motion, _set_reduced_motion, notify=configChanged)
+
     def _get_scale(self):
         return float(self._data.get("scale", 1.0))
 
@@ -65,7 +87,7 @@ class AppConfig(QObject):
     scale = Property(float, _get_scale, _set_scale, notify=configChanged)
 
     def _get_highlight(self):
-        return self._data.get("highlightColor", "#5EB8FF")
+        return self._data.get("highlightColor", "#70CAFF")
 
     def _set_highlight(self, v):
         self._set("highlightColor", v)
@@ -170,6 +192,18 @@ class AppConfig(QObject):
     def top_launched(self, n=6):
         counts = self._data.get("launchCounts", {})
         return sorted(counts, key=lambda k: counts[k], reverse=True)[:n]
+
+    def favorite_ids(self):
+        return self._data.get("favoriteIds")
+
+    def set_favorites(self, ids):
+        self._set("favoriteIds", ids)
+
+    def gaming_devices(self):
+        return self._data.get("gamingDevices") or []
+
+    def set_gaming_devices(self, devices):
+        self._set("gamingDevices", devices)
 
     @Slot(result=list)
     def backgroundImages(self):

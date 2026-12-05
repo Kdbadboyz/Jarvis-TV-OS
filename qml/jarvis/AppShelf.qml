@@ -1,0 +1,37 @@
+import QtQuick
+
+Column {
+    id: shelf
+    required property Theme theme
+    required property string title
+    required property var apps
+    property bool editing: false
+    spacing: theme.px(12)
+
+    SectionLabel { theme: shelf.theme; text: shelf.title }
+    Grid {
+        width: parent.width
+        columns: Math.max(1, Math.min(7, Math.floor((width + spacing) / (shelf.theme.px(153) + spacing))))
+        spacing: shelf.theme.gap
+        Repeater {
+            model: shelf.apps
+            TvButton {
+                required property var modelData
+                theme: shelf.theme
+                width: Math.floor((shelf.width - (parent.columns - 1) * parent.spacing) / parent.columns)
+                height: theme.px(104)
+                label: modelData.name
+                icon: modelData.icon_source
+                mark: shelf.editing && library.favorites.some(app => app.desktop_id === modelData.desktop_id) ? "★" : ""
+                opacity: appLauncher.loadingId === modelData.desktop_id ? 0.6 : 1
+                onInvoked: shelf.editing ? library.toggleFavorite(modelData.desktop_id) : library.launch(modelData.desktop_id)
+            }
+        }
+    }
+    Text {
+        visible: shelf.apps.length === 0
+        text: "No apps here yet."
+        color: shelf.theme.muted
+        font.pixelSize: shelf.theme.px(18)
+    }
+}

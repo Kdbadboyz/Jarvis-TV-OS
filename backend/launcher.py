@@ -27,6 +27,10 @@ class AppLauncher(QObject):
 
     loadingId = Property(str, _get_loading_id, _set_loading_id, notify=loadingChanged)
 
+    @Slot()
+    def clearLoading(self):
+        self._set_loading_id("")
+
     @Slot(str, str, str)
     def launch(self, exec_cmd: str, desktop_id: str = "", wm_class: str = ""):
         if exec_cmd == "__settings__":
@@ -38,6 +42,7 @@ class AppLauncher(QObject):
         if wm_class:
             existing = x11.find_window_by_class(wm_class)
             if existing:
+                self._fullscreen_window(existing)
                 x11.activate_window(existing)
                 self._set_loading_id("")
                 return
@@ -59,16 +64,23 @@ class AppLauncher(QObject):
             )
             self.launched.emit(desktop_id)
 
-            threading.Thread(
-                target=self._make_fullscreen,
-                args=(proc.pid, windows_before),
-                daemon=True,
-            ).start()
+            self.fullscreen_process(proc.pid, windows_before)
         except FileNotFoundError:
             self._set_loading_id("")
 
+    def fullscreen_process(self, pid, windows_before):
+        threading.Thread(
+            target=self._make_fullscreen,
+            args=(pid, windows_before),
+            daemon=True,
+        ).start()
+
     @staticmethod
-    def _make_fullscreen(pid, windows_before):
+    def _fullscreen_window(wid):
+        x11.remove_decorations(wid)
+        x11.set_fullscreen(wid)
+
+    def _make_fullscreen(self, pid, windows_before):
         """Wait for the launched app's window(s) and make them fullscreen."""
         applied = set()
 
@@ -87,8 +99,7 @@ class AppLauncher(QObject):
                 if "LauncherTV" in name:
                     continue
                 time.sleep(0.15)
-                x11.remove_decorations(wid)
-                x11.set_fullscreen(wid)
+                self._fullscreen_window(wid)
                 applied.add(wid)
 
             if applied:
@@ -97,6 +108,5 @@ class AppLauncher(QObject):
                 for wid in extra:
                     name = x11.window_name(wid)
                     if "LauncherTV" not in name:
-                        x11.remove_decorations(wid)
-                        x11.set_fullscreen(wid)
+                        self._fullscreen_window(wid)
                 return

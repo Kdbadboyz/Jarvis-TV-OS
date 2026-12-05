@@ -102,7 +102,7 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
 
             Behavior on contentY {
-                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: appConfig.reducedMotion ? 0 : 200; easing.type: Easing.OutCubic }
             }
 
             Column {
@@ -180,7 +180,7 @@ FocusScope {
                                     border.width: (!appConfig.autoAccentColor && index === page.colorIdx) ? 3 : 1
                                     border.color: (!appConfig.autoAccentColor && index === page.colorIdx) ? "#FFFFFF" : "#3A4050"
                                     scale: (!appConfig.autoAccentColor && index === page.colorIdx) ? 1.25 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 150 } }
+                                    Behavior on scale { NumberAnimation { duration: appConfig.reducedMotion ? 0 : 150 } }
 
                                     MouseArea {
                                         anchors.fill: parent
@@ -271,8 +271,8 @@ FocusScope {
                                 border.width: 1
                                 border.color: appConfig.autoAccentColor ? appConfig.highlightColor : "#3A4050"
 
-                                Behavior on color { ColorAnimation { duration: 200 } }
-                                Behavior on border.color { ColorAnimation { duration: 200 } }
+                                Behavior on color { ColorAnimation { duration: appConfig.reducedMotion ? 0 : 200 } }
+                                Behavior on border.color { ColorAnimation { duration: appConfig.reducedMotion ? 0 : 200 } }
 
                                 Text {
                                     id: autoLabel
@@ -583,12 +583,12 @@ FocusScope {
                         anchors.rightMargin: 16
                         width: 48; height: 26; radius: 13
                         color: appConfig.isAutostart ? appConfig.highlightColor : "#3A4050"
-                        Behavior on color { ColorAnimation { duration: 200 } }
+                        Behavior on color { ColorAnimation { duration: appConfig.reducedMotion ? 0 : 200 } }
 
                         Rectangle {
                             width: 22; height: 22; radius: 11; color: "#FFFFFF"
                             x: appConfig.isAutostart ? 24 : 2; y: 2
-                            Behavior on x { NumberAnimation { duration: 200 } }
+                            Behavior on x { NumberAnimation { duration: appConfig.reducedMotion ? 0 : 200 } }
                         }
 
                         MouseArea {
@@ -625,12 +625,12 @@ FocusScope {
                         Rectangle {
                             width: 48; height: 26; radius: 13
                             color: appConfig.grabHomeKey ? appConfig.highlightColor : "#3A4050"
-                            Behavior on color { ColorAnimation { duration: 200 } }
+                            Behavior on color { ColorAnimation { duration: appConfig.reducedMotion ? 0 : 200 } }
 
                             Rectangle {
                                 width: 22; height: 22; radius: 11; color: "#FFFFFF"
                                 x: appConfig.grabHomeKey ? 24 : 2; y: 2
-                                Behavior on x { NumberAnimation { duration: 200 } }
+                                Behavior on x { NumberAnimation { duration: appConfig.reducedMotion ? 0 : 200 } }
                             }
 
                             MouseArea {
@@ -831,7 +831,7 @@ FocusScope {
         border.width: isFocused ? 1 : 0
         border.color: appConfig.highlightColor
 
-        Behavior on color { ColorAnimation { duration: 150 } }
+        Behavior on color { ColorAnimation { duration: appConfig.reducedMotion ? 0 : 150 } }
 
         MouseArea {
             anchors.fill: parent

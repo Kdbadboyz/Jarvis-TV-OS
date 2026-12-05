@@ -62,6 +62,8 @@ Item {
         anchors.bottomMargin: 20 * hero.s
 
         readonly property real gap: 28 * hero.s
+        readonly property real flexibleWidth: Math.max(0, width - clockCol.width - wxQuickSep.width - 3 * gap)
+        readonly property real quickLaunchMinimum: Math.min(flexibleWidth, 80 * hero.s)
         spacing: gap
 
         // ── Vertical clock + date ───────────────────────────────
@@ -133,7 +135,7 @@ Item {
         Item {
             id: wxCard
             readonly property real wxPad: 16 * hero.s
-            width: Math.min(heroRow.width * 0.36, heroRow.width - clockCol.width - quickLaunchCol.width - 2 * heroRow.gap)
+            width: Math.min(Math.max(0, heroRow.width * 0.36), heroRow.flexibleWidth - heroRow.quickLaunchMinimum)
             height: parent.height
 
             // ── Top: current weather ────────────────────────────
@@ -331,7 +333,7 @@ Item {
 
         Item {
             id: quickLaunchCol
-            width: Math.max(80 * hero.s, heroRow.width - clockCol.width - wxCard.width - wxQuickSep.width - 3 * heroRow.gap)
+            width: heroRow.flexibleWidth - wxCard.width
             height: parent.height
 
             Column {

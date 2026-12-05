@@ -1,5 +1,7 @@
 # LauncherTV
 
+Jarvis TV’s [product vision and roadmap](docs/vision.md) describe the launcher redesign and the standalone TV OS direction.
+
 **An open-source, lightweight Android TV-style launcher for Linux desktops.**
 
 When looking for alternatives to KDE Plasma Bigscreen for turning a Linux PC into a TV/couch experience, I found almost nothing viable. The few projects that existed were either closed-source, visually underwhelming, or required painful manual configuration just to get running. LauncherTV was born out of that frustration — a clean, fast, open-source launcher that just works.
@@ -66,6 +68,12 @@ sudo pacman -S pyside6 xorg-xprop xorg-xinput xorg-xmodmap
 cd LauncherTV
 python3 main.py
 ```
+
+### Debian Cloud setup
+
+Run `./setup-cloud.sh` in the Debian Cloud environment setup to install the
+X11 Menu key listener dependency. The Cloud image supplies the existing Qt
+and X11 dependencies.
 
 ### Uninstall
 

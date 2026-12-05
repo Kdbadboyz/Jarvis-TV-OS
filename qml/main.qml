@@ -3,282 +3,371 @@ import QtQuick.Controls
 import QtQuick.Window
 
 import "components"
+import "jarvis"
 
 ApplicationWindow {
     id: root
-
     visible: true
     visibility: Window.FullScreen
     flags: Qt.FramelessWindowHint
-    color: "#000000"
+    color: design.obsidian
     title: "LauncherTV"
+    property string page: "Home"
+    property var history: []
+    property var wallpapers: []
+    property int wallpaperIndex: 0
+    readonly property string wallpaper: appConfig.backgroundImage
+                                        ? "file://" + appConfig.backgroundImage
+                                        : wallpapers.length ? wallpapers[wallpaperIndex] : ""
+    readonly property string section: ["Personalization", "Advanced"].includes(page) ? "Settings"
+                                      : page === "Favorites" ? "Apps" : page
 
-    property int currentRowIndex: 0
-    readonly property int totalRows: 1 + rowRepeater.count
+    Theme { id: design; viewportWidth: root.width }
 
-    Timer {
-        id: loadingTimeout
-        interval: 8000
-        onTriggered: appLauncher.loadingId = ""
-    }
-
-    Connections {
-        target: appLauncher
-        function onLoadingChanged() {
-            if (appLauncher.loadingId !== "")
-                loadingTimeout.restart();
-            else
-                loadingTimeout.stop();
+    function refreshWallpapers() {
+        const updated = appConfig.backgroundImages()
+        if (JSON.stringify(updated) !== JSON.stringify(wallpapers)) {
+            wallpaperIndex = 0
+            wallpapers = updated
         }
     }
 
-    // ── Background layers ───────────────────────────────────────
-
-    property bool bgShowA: true
-
-    Image {
-        id: bgA
-        anchors.fill: parent
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        opacity: root.bgShowA ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 1200 } }
-    }
-    Image {
-        id: bgB
-        anchors.fill: parent
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        opacity: root.bgShowA ? 0 : 1
-        Behavior on opacity { NumberAnimation { duration: 1200 } }
+    function updateAccent() {
+        if (appConfig.autoAccentColor && wallpaper)
+            appConfig.highlightColor = appConfig.colorFromImage(wallpaper)
     }
 
-    Rectangle {
+    onWallpaperChanged: updateAccent()
+    Component.onCompleted: { refreshWallpapers(); updateAccent(); focusTab() }
+
+    Connections {
+        target: appConfig
+        function onConfigChanged() { root.refreshWallpapers(); root.updateAccent() }
+    }
+
+    Timer {
+        interval: appConfig.slideshowInterval * 1000
+        running: !appConfig.backgroundImage && root.wallpapers.length > 1
+        repeat: true
+        onTriggered: root.wallpaperIndex = (root.wallpaperIndex + 1) % root.wallpapers.length
+    }
+
+    Wallpaper {
         anchors.fill: parent
-        color: "#000000"
-        opacity: appConfig.backgroundTint
+        theme: design
+        path: root.wallpaper
+        tint: appConfig.backgroundTint
     }
 
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#400D1117" }
-            GradientStop { position: 1.0; color: "#C0060911" }
+            GradientStop { position: 0; color: "#10203249" }
+            GradientStop { position: 1; color: "#b0080c14" }
         }
     }
 
-    function setBackground(src) {
-        if (bgShowA) bgB.source = src; else bgA.source = src;
-        bgShowA = !bgShowA;
-        if (appConfig.autoAccentColor) {
-            appConfig.highlightColor = appConfig.colorFromImage(src);
-        }
-    }
-
-    property var bgImages: []
-    property int bgImageIdx: 0
-
-    Timer {
-        id: slideshowTimer
-        running: root.bgImages.length > 1
-        repeat: true
-        interval: appConfig.slideshowInterval * 1000
-        onTriggered: {
-            root.bgImageIdx = (root.bgImageIdx + 1) % root.bgImages.length;
-            root.setBackground(root.bgImages[root.bgImageIdx]);
-        }
-    }
-
-    function reloadBackground() {
-        if (appConfig.backgroundImage) {
-            setBackground("file://" + appConfig.backgroundImage);
-            slideshowTimer.stop();
-        } else {
-            bgImages = appConfig.backgroundImages();
-            if (bgImages.length > 0) {
-                bgImageIdx = 0;
-                setBackground(bgImages[0]);
+    function focusTab() {
+        for (let i = 0; i < navigation.count; ++i) {
+            const tab = navigation.itemAt(i)
+            if (tab && tab.label === section) {
+                tab.forceActiveFocus()
+                return
             }
         }
     }
 
-    Connections {
-        target: appConfig
-        function onConfigChanged() { reloadBackground(); }
+    function go(destination, primary) {
+        if (destination === page)
+            return
+        history = primary ? [] : history.concat([page])
+        page = destination
+        body.contentY = 0
+        Qt.callLater(primary ? focusTab : focusContent)
     }
 
-    // ── Main content ────────────────────────────────────────────
+    function goHome() {
+        legacySettings.visible = false
+        history = []
+        go("Home", true)
+        body.contentY = 0
+        focusTab()
+    }
 
-    FocusScope {
-        id: mainFocus
-        anchors.fill: parent
-        focus: true
+    function goBack() {
+        if (history.length) {
+            page = history[history.length - 1]
+            history = history.slice(0, -1)
+            body.contentY = 0
+            Qt.callLater(focusContent)
+        } else if (page !== "Home") {
+            goHome()
+        } else {
+            focusTab()
+        }
+    }
 
-        Flickable {
-            id: mainFlickable
-            anchors.fill: parent
-            contentHeight: mainColumn.height + 40
-            clip: true
-            interactive: true
-            boundsBehavior: Flickable.StopAtBounds
-            flickDeceleration: 2500
+    function collectControls(item, controls) {
+        if (!item.visible || !item.enabled)
+            return
+        if (item.tvControl) {
+            controls.push(item)
+            return
+        }
+        for (const child of item.children)
+            collectControls(child, controls)
+    }
 
-            Column {
-                id: mainColumn
-                width: parent.width
+    function reveal(item) {
+        let bounds = item.mapToItem(body.contentItem, 0, 0)
+        const margin = design.px(12)
+        if (bounds.y - margin < body.contentY)
+            body.contentY = Math.max(0, bounds.y - margin)
+        else if (bounds.y + item.height + margin > body.contentY + body.height)
+            body.contentY = Math.min(body.contentHeight - body.height,
+                                    bounds.y + item.height + margin - body.height)
+    }
 
-                HeroWidget {
-                    id: heroWidget
-                    width: parent.width
-                    height: 374 * appConfig.scale
-                    isActive: root.currentRowIndex === 0 && !settingsPage.visible
+    function focusContent() {
+        let controls = []
+        if (content.item)
+            collectControls(content.item, controls)
+        if (controls.length) {
+            controls[0].forceActiveFocus()
+            reveal(controls[0])
+        } else {
+            focusTab()
+        }
+    }
+
+    function moveFocus(key) {
+        if (key === Qt.Key_Home) { goHome(); return true }
+        if (key === Qt.Key_Escape || key === Qt.Key_Back) { goBack(); return true }
+
+        const tabFocus = activeFocusItem && activeFocusItem.navigation
+        const current = activeFocusItem
+        if (tabFocus && key === Qt.Key_Down) { focusContent(); return true }
+        if (tabFocus && key === Qt.Key_Up) return true
+
+        let controls = []
+        if (tabFocus)
+            collectControls(nav, controls)
+        else if (content.item)
+            collectControls(content.item, controls)
+        if (!current || !current.tvControl) {
+            if (key === Qt.Key_Down) { focusContent(); return true }
+            if (key === Qt.Key_Up) { focusTab(); return true }
+            return false
+        }
+        if (![Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Tab, Qt.Key_Backtab].includes(key))
+            return false
+
+        let best = null
+        if (key === Qt.Key_Tab || key === Qt.Key_Backtab) {
+            const direction = key === Qt.Key_Tab ? 1 : -1
+            best = controls[controls.indexOf(current) + direction]
+            if (!best)
+                tabFocus && direction > 0 ? focusContent() : focusTab()
+        } else {
+            const origin = current.mapToItem(root.contentItem, current.width / 2, current.height / 2)
+            const horizontal = key === Qt.Key_Left || key === Qt.Key_Right
+            const direction = key === Qt.Key_Left || key === Qt.Key_Up ? -1 : 1
+            let bestScore = Infinity
+            for (const item of controls) {
+                if (item === current)
+                    continue
+                const target = item.mapToItem(root.contentItem, item.width / 2, item.height / 2)
+                const dx = target.x - origin.x
+                const dy = target.y - origin.y
+                const along = direction * (horizontal ? dx : dy)
+                const across = Math.abs(horizontal ? dy : dx)
+                if (along <= design.px(5) || (horizontal && across > Math.min(current.height, item.height) * 0.45))
+                    continue
+                const score = along + across * (horizontal ? 4 : 1.5)
+                if (score < bestScore) {
+                    bestScore = score
+                    best = item
                 }
+            }
+            if (!best && key === Qt.Key_Up && !tabFocus)
+                focusTab()
+        }
+        if (best) {
+            best.forceActiveFocus()
+            if (!tabFocus)
+                reveal(best)
+        }
+        return true
+    }
 
+    Item {
+        id: shell
+        anchors.fill: parent
+        Keys.onPressed: event => { event.accepted = root.moveFocus(event.key) }
+
+        Rectangle {
+            id: header
+            width: parent.width
+            height: design.px(91)
+            color: "#f00b121e"
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: design.line
+            }
+            Row {
+                id: wordmark
+                anchors.left: parent.left
+                anchors.leftMargin: design.px(46)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: design.px(9)
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: design.px(11); height: width
+                    rotation: 45; radius: design.px(2)
+                    color: design.accent
+                }
+                Text {
+                    text: "JARVIS"
+                    color: design.ice
+                    font.pixelSize: design.px(25)
+                    font.weight: Font.Bold
+                    font.letterSpacing: design.px(3)
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "TV"
+                    color: design.accent
+                    font.pixelSize: design.px(15)
+                    font.weight: Font.DemiBold
+                }
+            }
+            Row {
+                id: nav
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: design.px(8)
                 Repeater {
-                    id: rowRepeater
-                    model: categoryModel
-
-                    AppRow {
-                        width: mainColumn.width
-                        rowCategoryName: model.categoryName
-                        rowAppsModel: model.appsModel
-                        rowAppCount: model.appCount
-                        isActiveRow: (index + 1) === root.currentRowIndex && !settingsPage.visible
+                    id: navigation
+                    model: ["Home", "Gaming", "Media", "Apps", "Settings"]
+                    TvButton {
+                        required property string modelData
+                        theme: design
+                        width: Math.min(design.px(102), Math.max(design.px(65),
+                            (header.width - 2 * (wordmark.width + design.px(58)) - 4 * nav.spacing) / 5))
+                        height: design.px(42)
+                        compact: true
+                        navigation: true
+                        selected: root.section === modelData
+                        label: modelData
+                        onInvoked: root.go(modelData, true)
                     }
                 }
             }
         }
 
-        NumberAnimation {
-            id: scrollAnim
-            target: mainFlickable
-            property: "contentY"
-            duration: 320
-            easing.type: Easing.OutCubic
-        }
-
-        Keys.onPressed: function(event) {
-            switch (event.key) {
-            case Qt.Key_Up:
-                if (root.currentRowIndex > 0) {
-                    root.currentRowIndex--;
-                    scrollToRow();
+        Flickable {
+            id: body
+            anchors.top: header.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            clip: true
+            contentWidth: width
+            contentHeight: content.height + design.px(60)
+            boundsBehavior: Flickable.StopAtBounds
+            Loader {
+                id: content
+                x: design.px(46)
+                y: design.px(26)
+                width: Math.max(1, body.width - 2 * x)
+                sourceComponent: {
+                    switch (root.page) {
+                    case "Gaming": return gamingPage
+                    case "Media": return mediaPage
+                    case "Apps":
+                    case "Favorites": return appsPage
+                    case "Settings":
+                    case "Advanced": return settingsPage
+                    case "Personalization": return personalizePage
+                    default: return homePage
+                    }
                 }
-                event.accepted = true;
-                break;
+            }
+        }
+    }
 
-            case Qt.Key_Down:
-                if (root.currentRowIndex < root.totalRows - 1) {
-                    root.currentRowIndex++;
-                    scrollToRow();
+    Component {
+        id: homePage
+        HomeView { theme: design; layoutName: appConfig.homeLayout; onNavigate: page => root.go(page, false) }
+    }
+    Component { id: gamingPage; GamingView { theme: design } }
+    Component {
+        id: mediaPage
+        Column {
+            spacing: design.px(22)
+            PageTitle { theme: design; title: "Media"; subtitle: "Your installed media and creative apps."; width: parent.width }
+            AppShelf { theme: design; width: parent.width; title: "Media apps"; apps: library.media }
+        }
+    }
+    Component {
+        id: appsPage
+        Column {
+            property bool editing: root.page === "Favorites"
+            spacing: design.px(20)
+            PageTitle {
+                theme: design; width: parent.width
+                title: parent.editing ? "Edit favorites" : "Apps"
+                subtitle: parent.editing ? "Select an app to add or remove it from Home." : "Browse the apps installed on this TV."
+            }
+            TvButton {
+                theme: design; compact: true
+                label: parent.editing ? "Done" : "Edit favorites"
+                onInvoked: parent.editing ? root.goBack() : root.go("Favorites", false)
+            }
+            Repeater {
+                model: library.groups
+                AppShelf {
+                    required property var modelData
+                    width: parent.width
+                    theme: design; title: modelData.title; apps: modelData.apps
+                    editing: root.page === "Favorites"
                 }
-                event.accepted = true;
-                break;
-
-            case Qt.Key_Left: {
-                let r = getActiveRow();
-                if (r) r.moveLeft();
-                event.accepted = true;
-                break;
-            }
-            case Qt.Key_Right: {
-                let r = getActiveRow();
-                if (r) r.moveRight();
-                event.accepted = true;
-                break;
-            }
-            case Qt.Key_Return:
-            case Qt.Key_Enter:
-            case Qt.Key_Space: {
-                let r = getActiveRow();
-                if (r) r.activate();
-                event.accepted = true;
-                break;
-            }
-            case Qt.Key_Escape:
-                event.accepted = true;
-                break;
             }
         }
     }
-
-    function getActiveRow() {
-        if (currentRowIndex === 0) return heroWidget;
-        return rowRepeater.itemAt(currentRowIndex - 1);
-    }
-
-    function scrollToRow() {
-        let row = getActiveRow();
-        if (!row) return;
-        let targetY = row.y - 20;
-        targetY = Math.max(0, Math.min(targetY, mainFlickable.contentHeight - mainFlickable.height));
-        scrollAnim.stop();
-        scrollAnim.from = mainFlickable.contentY;
-        scrollAnim.to = targetY;
-        scrollAnim.start();
-    }
-
-    // ── Floating settings button ────────────────────────────────
-
-    Rectangle {
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        anchors.bottomMargin: 18
-        anchors.rightMargin: 24
-        width: 48; height: 48; radius: 24
-        color: settingsBtn.containsMouse ? "#40FFFFFF" : "#22FFFFFF"
-        z: 50
-        visible: !settingsPage.visible
-
-        Behavior on color { ColorAnimation { duration: 150 } }
-
-        Text {
-            anchors.centerIn: parent
-            text: "⚙"
-            font.pixelSize: 22
-            color: "#CCCCCC"
-        }
-
-        MouseArea {
-            id: settingsBtn
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: settingsPage.visible = true
+    Component {
+        id: settingsPage
+        SettingsView {
+            theme: design
+            advanced: root.page === "Advanced"
+            onNavigate: page => root.go(page, false)
+            onLegacy: legacySettings.visible = true
         }
     }
-
-    // ── Settings overlay ────────────────────────────────────────
+    Component {
+        id: personalizePage
+        PersonalizationView {
+            theme: design
+            onNavigate: page => root.go(page, false)
+            onLegacy: legacySettings.visible = true
+        }
+    }
 
     SettingsPage {
-        id: settingsPage
+        id: legacySettings
         anchors.fill: parent
         visible: false
-        z: 100
-
-        onVisibleChanged: {
-            if (visible) settingsPage.forceActiveFocus();
-            else mainFocus.forceActiveFocus();
-        }
+        z: 5
+        onVisibleChanged: visible ? forceActiveFocus() : root.focusContent()
     }
 
+    Timer { id: loadingTimeout; interval: 8000; onTriggered: appLauncher.clearLoading() }
     Connections {
         target: appLauncher
-        function onSettingsRequested() { settingsPage.visible = true; }
+        function onSettingsRequested() { root.go("Settings", true) }
+        function onLoadingChanged() { appLauncher.loadingId ? loadingTimeout.restart() : loadingTimeout.stop() }
     }
-
-    onActiveChanged: {
-        if (!active) {
-            appLauncher.loadingId = "";
-        }
-        if (active) {
-            if (settingsPage.visible) settingsPage.forceActiveFocus();
-            else mainFocus.forceActiveFocus();
-        }
-    }
-
-    Component.onCompleted: {
-        mainFocus.forceActiveFocus();
-        reloadBackground();
-    }
+    onActiveChanged: { if (!active) appLauncher.clearLoading() }
 }

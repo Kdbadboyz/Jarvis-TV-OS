@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-import atexit
 import os
+import signal
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QMetaObject, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from shiboken6 import delete
 
 from backend.config import AppConfig
-from backend.hotkey import HomeKeyDaemon, apply_key_grab
+from backend.hotkey import HomeKeyListener
 from backend.icon_provider import IconProvider
 from backend.launcher import AppLauncher
-from backend.models import (
-    AppListModel,
-    CategoryListModel,
-    discover_applications,
-    get_most_used_apps,
-)
+from backend.gaming import GamingHub
+from backend.library import Library
+from backend.models import discover_applications
 from backend.weather import WeatherProvider
 from backend.x11 import activate_by_name
 
@@ -35,25 +33,17 @@ def main():
     config = AppConfig()
     all_apps = discover_applications()
 
-    category_model = CategoryListModel()
-    category_model.load_from(all_apps)
-
-    most_used_model = AppListModel(get_most_used_apps(all_apps, config))
-
     launcher = AppLauncher()
-
-    def on_launched(desktop_id: str):
-        config.recordLaunch(desktop_id)
-        most_used_model.reset_apps(get_most_used_apps(all_apps, config))
-
-    launcher.launched.connect(on_launched)
+    launcher.launched.connect(config.recordLaunch)
+    library = Library(all_apps, config, launcher)
+    gaming = GamingHub(config, launcher)
 
     weather = WeatherProvider(config.weatherLocation)
 
     ctx = engine.rootContext()
     ctx.setContextProperty("appConfig", config)
-    ctx.setContextProperty("categoryModel", category_model)
-    ctx.setContextProperty("mostUsedModel", most_used_model)
+    ctx.setContextProperty("library", library)
+    ctx.setContextProperty("gaming", gaming)
     ctx.setContextProperty("appLauncher", launcher)
     ctx.setContextProperty("weather", weather)
 
@@ -63,25 +53,34 @@ def main():
     if not engine.rootObjects():
         sys.exit(1)
 
-    # ── Home key (Menu key) ───────────────────────────────────
-    grab_state = [config.grabHomeKey]
+    if app.platformName() == "xcb":
+        def return_home():
+            QMetaObject.invokeMethod(engine.rootObjects()[0], "goHome")
+            activate_by_name("LauncherTV")
 
-    if grab_state[0]:
-        apply_key_grab(True)
+        listener = HomeKeyListener(return_home, app)
+        app.aboutToQuit.connect(listener.stop)
+        listener.start(config.grabHomeKey)
+        grab_home_key = config.grabHomeKey
 
-    atexit.register(lambda: apply_key_grab(False))
+        def on_config_changed():
+            nonlocal grab_home_key
+            if config.grabHomeKey != grab_home_key:
+                grab_home_key = config.grabHomeKey
+                listener.set_override(grab_home_key)
 
-    def on_config_changed():
-        new = config.grabHomeKey
-        if new != grab_state[0]:
-            grab_state[0] = new
-            apply_key_grab(new)
+        config.configChanged.connect(on_config_changed)
 
-    config.configChanged.connect(on_config_changed)
+        # Let Python dispatch termination signals while Qt owns the event loop.
+        signal.signal(signal.SIGINT, lambda *_: app.quit())
+        signal.signal(signal.SIGTERM, lambda *_: app.quit())
+        signal_timer = QTimer(app)
+        signal_timer.timeout.connect(lambda: None)
+        signal_timer.start(250)
 
-    HomeKeyDaemon(lambda: activate_by_name("LauncherTV")).start()
-
-    sys.exit(app.exec())
+    exit_code = app.exec()
+    delete(engine)
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
