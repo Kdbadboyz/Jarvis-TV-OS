@@ -22,9 +22,9 @@ Rectangle {
     implicitWidth: theme.px(panel ? 280 : 164)
     implicitHeight: theme.px(compact ? 51 : panel ? 132 : 140)
     radius: compact ? height / 2 : theme.radius
-    color: activeFocus || pointer.containsMouse ? "#243a50" :
-           selected ? "#213247" : navigation ? "transparent" : surfaceColor
-    border.color: activeFocus ? theme.accent : selected ? "#46637e" : navigation ? "transparent" : theme.line
+    color: activeFocus || pointer.containsMouse ? Qt.tint(surfaceColor, Qt.alpha(theme.glow, 0.36)) :
+           selected ? theme.slate : navigation ? "transparent" : surfaceColor
+    border.color: activeFocus ? theme.accent : selected ? Qt.alpha(theme.accent, 0.65) : navigation ? "transparent" : theme.line
     border.width: theme.px(activeFocus ? 2 : 1)
     scale: activeFocus && !compact && theme.motion ? 1.045 : 1
     z: activeFocus ? 2 : 0

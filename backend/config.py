@@ -15,6 +15,15 @@ DEFAULTS = {
     "scale": 1.0,
     "highlightColor": "#70CAFF",
     "homeLayout": "Hybrid",
+    "themeName": "Aurora",
+    "highContrast": False,
+    "useCustomAccent": False,
+    "customShortcuts": [],
+    "mediaSources": [],
+    "mediaHistory": [],
+    "appHistory": [],
+    "showSystemWidget": False,
+    "showRecents": True,
     "reducedMotion": False,
     "temperatureUnit": "C",
     "clock24Hour": False,
@@ -106,6 +115,52 @@ class AppConfig(QObject):
     def mediaFolder(self, value):
         self._set("mediaFolder", value)
 
+    @Property(str, notify=configChanged)
+    def themeName(self):
+        return str(self._data.get("themeName", "Aurora"))
+
+    @themeName.setter
+    def themeName(self, value):
+        self._set("themeName", value)
+
+    @Property(bool, notify=configChanged)
+    def highContrast(self):
+        return bool(self._data.get("highContrast", False))
+
+    @highContrast.setter
+    def highContrast(self, value):
+        self._set("highContrast", value)
+
+    @Property(bool, notify=configChanged)
+    def useCustomAccent(self):
+        return bool(self._data.get("useCustomAccent", False))
+
+    @useCustomAccent.setter
+    def useCustomAccent(self, value):
+        self._set("useCustomAccent", value)
+
+    @Property(bool, notify=configChanged)
+    def showSystemWidget(self):
+        return bool(self._data.get("showSystemWidget", False))
+
+    @showSystemWidget.setter
+    def showSystemWidget(self, value):
+        self._set("showSystemWidget", value)
+
+    @Property(bool, notify=configChanged)
+    def showRecents(self):
+        return bool(self._data.get("showRecents", True))
+
+    @showRecents.setter
+    def showRecents(self, value):
+        self._set("showRecents", value)
+
+    def entries(self, key):
+        return self._data.get(key, [])
+
+    def save_entries(self, key, entries):
+        self._set(key, entries)
+
     def _get_scale(self):
         return float(self._data.get("scale", 1.0))
 
@@ -118,7 +173,10 @@ class AppConfig(QObject):
         return self._data.get("highlightColor", "#70CAFF")
 
     def _set_highlight(self, v):
-        self._set("highlightColor", v)
+        if QColor(v).isValid():
+            if not self.autoAccentColor:
+                self._data["useCustomAccent"] = True
+            self._set("highlightColor", v)
 
     highlightColor = Property(str, _get_highlight, _set_highlight, notify=configChanged)
 
@@ -215,6 +273,7 @@ class AppConfig(QObject):
             return
         counts = self._data.setdefault("launchCounts", {})
         counts[desktop_id] = counts.get(desktop_id, 0) + 1
+        self._data["appHistory"] = ([desktop_id] + [key for key in self.entries("appHistory") if key != desktop_id])[:24]
         self._save()
 
     def top_launched(self, n=6):

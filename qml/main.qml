@@ -20,7 +20,7 @@ ApplicationWindow {
     readonly property string wallpaper: appConfig.backgroundImage
                                         ? "file://" + appConfig.backgroundImage
                                         : wallpapers.length ? wallpapers[wallpaperIndex] : ""
-    readonly property string section: ["Personalization", "Advanced"].includes(page) ? "Settings"
+    readonly property string section: ["Personalization", "Advanced", "Themes"].includes(page) ? "Settings"
                                       : page === "Favorites" ? "Apps" : page === "Providers" ? "Gaming" : page
 
     Theme { id: design; viewportWidth: root.width }
@@ -74,10 +74,10 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: "#29080c14" }
-            GradientStop { position: 0.42; color: "#83080c14" }
-            GradientStop { position: 0.82; color: "#f0080c14" }
-            GradientStop { position: 1; color: "#080c14" }
+            GradientStop { position: 0; color: Qt.alpha(design.glow, root.page === "Home" ? 0.16 : 0.32) }
+            GradientStop { position: 0.42; color: Qt.alpha(design.obsidian, 0.53) }
+            GradientStop { position: 0.82; color: Qt.alpha(design.obsidian, 0.94) }
+            GradientStop { position: 1; color: design.obsidian }
         }
     }
 
@@ -225,7 +225,7 @@ ApplicationWindow {
             id: header
             width: parent.width
             height: design.px(91)
-            color: root.page === "Home" ? "#bd080c14" : "#f00b121e"
+            color: Qt.alpha(design.obsidian, root.page === "Home" ? 0.8 : 0.96)
             Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
@@ -309,6 +309,7 @@ ApplicationWindow {
                     case "Settings": return settingsPage
                     case "Advanced": return advancedPage
                     case "Personalization": return personalizePage
+                    case "Themes": return themesPage
                     default: return homePage
                     }
                 }
@@ -416,6 +417,7 @@ ApplicationWindow {
             onLegacy: legacySettings.visible = true
         }
     }
+    Component { id: themesPage; ThemeGallery { theme: design } }
     Component {
         id: personalizePage
         PersonalizationView {

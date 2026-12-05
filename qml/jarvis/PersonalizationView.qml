@@ -1,4 +1,5 @@
 import QtQuick
+import "Palette.js" as Palette
 
 Column {
     id: view
@@ -9,6 +10,11 @@ Column {
     spacing: theme.px(19)
 
     PageTitle { theme: view.theme; width: parent.width; title: "Personalization"; subtitle: "Choose how this TV looks and feels." }
+    TvButton {
+        theme: view.theme; compact: true; width: theme.px(205)
+        symbol: "paint"; label: "Themes & contrast"
+        onInvoked: view.navigate("Themes")
+    }
     Row {
         width: parent.width
         spacing: view.theme.gap
