@@ -5,13 +5,15 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
-from .media import scan_sources
+from .media import probe_media, resume_position, scan_sources
 from .models import CATEGORY_PRIORITY, _categorize
 
 
 class Library(QObject):
     favoritesChanged = Signal()
     videosChanged = Signal()
+    metadataChanged = Signal()
+    metadataFinished = Signal(str, dict)
     scanFinished = Signal(int, list, list, bool)
 
     def __init__(self, apps, config, launcher, entertainment):
@@ -23,6 +25,9 @@ class Library(QObject):
         self._launcher = launcher
         self._groups = {}
         self._videos = []
+        self._metadata = {}
+        self._detail_path = ""
+        self.metadataFinished.connect(self._apply_metadata)
         self._generation = 0
         self._scan_running = False
         self.scanFinished.connect(self._apply_scan)
@@ -124,7 +129,8 @@ class Library(QObject):
     @Property("QVariantList", notify=videosChanged)
     def recentlyOpened(self):
         by_path = {entry["path"]: entry for entry in self._videos}
-        return [by_path[path] for path in self._config.entries("mediaHistory") if path in by_path]
+        return [dict(by_path[path], resume=resume_position(path) if self.resumeSupported else 0)
+                for path in self._config.entries("mediaHistory") if path in by_path]
 
     @Property(str, notify=videosChanged)
     def mediaMessage(self):
@@ -171,6 +177,32 @@ class Library(QObject):
             self._media_message = "" if entries else "No supported media files in these folders."
         else:
             self._media_message = "Add a folder from local, USB or mounted network storage."
+        self.videosChanged.emit()
+
+    @Property("QVariantMap", notify=metadataChanged)
+    def metadata(self):
+        return self._metadata
+
+    @Slot(str)
+    def loadMetadata(self, path):
+        self._detail_path = path
+        self._metadata = {}
+        self.metadataChanged.emit()
+        if not any(item["path"] == path for item in self._videos):
+            return
+
+        def worker():
+            self.metadataFinished.emit(path, probe_media(path))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_metadata(self, path, values):
+        if path == self._detail_path:
+            self._metadata = values
+            self.metadataChanged.emit()
+
+    @Slot()
+    def refreshPlayback(self):
         self.videosChanged.emit()
 
     @Slot(str)

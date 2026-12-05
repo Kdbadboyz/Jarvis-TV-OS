@@ -10,6 +10,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from shiboken6 import delete
 
 from backend.config import AppConfig
+from backend.effects import Effects
 from backend.hotkey import HomeKeyListener
 from backend.icon_provider import IconProvider
 from backend.launcher import AppLauncher
@@ -41,6 +42,7 @@ def main():
     library = Library(all_apps, config, launcher, entertainment)
     gaming = GamingHub(config, launcher)
     status = SystemStatus()
+    effects = Effects(config)
 
     weather = WeatherProvider(config.weatherLocation)
 
@@ -50,6 +52,7 @@ def main():
     ctx.setContextProperty("entertainment", entertainment)
     ctx.setContextProperty("gaming", gaming)
     ctx.setContextProperty("systemStatus", status)
+    ctx.setContextProperty("effects", effects)
     ctx.setContextProperty("appLauncher", launcher)
     ctx.setContextProperty("weather", weather)
 

@@ -12,7 +12,7 @@ Column {
     PageTitle { theme: view.theme; width: parent.width; title: "Personalization"; subtitle: "Choose how this TV looks and feels." }
     TvButton {
         theme: view.theme; compact: true; width: theme.px(205)
-        symbol: "paint"; label: "Themes & contrast"
+        symbol: "paint"; label: "Theme gallery"
         onInvoked: view.navigate("Themes")
     }
     Row {
@@ -114,8 +114,13 @@ Column {
         }
         TvButton {
             theme: view.theme; compact: true; width: theme.px(285)
-            label: appConfig.showSystemWidget ? "Horizon system widget: On" : "Horizon system widget: Off"
-            onInvoked: appConfig.showSystemWidget = !appConfig.showSystemWidget
+            label: appConfig.hiddenWidgets.includes("system") ? "Horizon system widget: Off" : "Horizon system widget: On"
+            onInvoked: appConfig.toggleWidget("system")
         }
+    }
+    TvButton {
+        theme: view.theme; compact: true; width: theme.px(230)
+        label: "Horizon widgets"
+        onInvoked: view.navigate("Widgets")
     }
 }

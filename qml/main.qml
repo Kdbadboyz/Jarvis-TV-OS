@@ -14,17 +14,23 @@ ApplicationWindow {
     color: design.obsidian
     title: "LauncherTV"
     property string page: "Home"
+    property string appDetailKey: ""
+    property string appFilter: "All"
+    property string appQuery: ""
+    property var mediaDetailItem: null
     property var history: []
     property var wallpapers: []
     property int wallpaperIndex: 0
-    readonly property string wallpaper: appConfig.backgroundImage
+    readonly property string wallpaper: appConfig.themeWallpapers[design.themeName]
+                                        ? "file://" + appConfig.themeWallpapers[design.themeName]
+                                        : appConfig.backgroundImage
                                         ? "file://" + appConfig.backgroundImage
                                         : wallpapers.length ? wallpapers[wallpaperIndex] : ""
     readonly property color sectionGlow: section === "Media" ? Qt.tint(design.glow, "#62bc5529") :
         section === "Gaming" ? Qt.tint(design.glow, "#63279f91") :
         section === "Apps" ? Qt.tint(design.glow, "#573b69c1") : design.glow
-    readonly property string section: ["Personalization", "Advanced", "Themes"].includes(page) ? "Settings"
-                                      : page === "Favorites" ? "Apps" : page === "Providers" ? "Gaming" : page
+    readonly property string section: ["Personalization", "Advanced", "Themes", "Widgets"].includes(page) ? "Settings"
+                                      : ["Favorites", "Application detail"].includes(page) ? "Apps" : page === "Media detail" ? "Media" : page === "Providers" ? "Gaming" : page
 
     Theme { id: design; viewportWidth: root.width }
 
@@ -56,32 +62,14 @@ ApplicationWindow {
         onTriggered: root.wallpaperIndex = (root.wallpaperIndex + 1) % root.wallpapers.length
     }
 
-    Image {
-        anchors.fill: parent
-        visible: source !== ""
-        source: root.page !== "Home" ? "" : appConfig.homeLayout === "Cinema" ? "assets/cinema.webp" :
-                appConfig.homeLayout === "Hybrid" && !root.wallpaper ? "assets/alpine.webp" : ""
-        fillMode: Image.PreserveAspectCrop
-        sourceSize.width: Math.min(1920, root.width)
-        asynchronous: true
-    }
-
-    Wallpaper {
+    VisualScene {
         anchors.fill: parent
         theme: design
-        path: root.wallpaper
-        tint: appConfig.backgroundTint
-        visible: root.page !== "Home" || appConfig.homeLayout !== "Cinema"
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0; color: Qt.alpha(root.sectionGlow, root.page === "Home" ? 0.32 : 0.36) }
-            GradientStop { position: 0.42; color: Qt.alpha(design.obsidian, 0.53) }
-            GradientStop { position: 0.82; color: Qt.alpha(design.obsidian, 0.94) }
-            GradientStop { position: 1; color: design.obsidian }
-        }
+        customWallpaper: root.wallpaper
+        home: root.page === "Home"
+        layoutName: appConfig.homeLayout
+        sectionGlow: root.sectionGlow
+        gaming: root.section === "Gaming"
     }
 
     function focusTab() {
@@ -100,6 +88,8 @@ ApplicationWindow {
         history = primary ? [] : history.concat([page])
         page = destination
         body.contentY = 0
+        if (design.motion) pageFade.restart()
+        effects.click()
         Qt.callLater(primary ? focusTab : focusContent)
     }
 
@@ -228,7 +218,7 @@ ApplicationWindow {
             id: header
             width: parent.width
             height: design.px(91)
-            color: Qt.alpha(design.obsidian, root.page === "Home" ? 0.8 : 0.96)
+            color: Qt.alpha(design.slate, root.page === "Home" ? 0.86 : 0.97)
             Rectangle {
                 anchors.bottom: parent.bottom
                 width: parent.width
@@ -299,6 +289,10 @@ ApplicationWindow {
             boundsBehavior: Flickable.StopAtBounds
             Loader {
                 id: content
+                NumberAnimation {
+                    id: pageFade; target: content; property: "opacity"
+                    from: 0.67; to: 1; duration: design.motion; easing.type: Easing.OutCubic
+                }
                 x: design.px(46)
                 y: design.px(26)
                 width: Math.max(1, body.width - 2 * x)
@@ -307,12 +301,15 @@ ApplicationWindow {
                     case "Gaming": return gamingPage
                     case "Providers": return providersPage
                     case "Media": return mediaPage
+                    case "Application detail": return appDetailPage
+                    case "Media detail": return mediaDetailPage
                     case "Apps":
                     case "Favorites": return appsPage
                     case "Settings": return settingsPage
                     case "Advanced": return advancedPage
                     case "Personalization": return personalizePage
                     case "Themes": return themesPage
+                    case "Widgets": return widgetsPage
                     default: return homePage
                     }
                 }
@@ -322,7 +319,7 @@ ApplicationWindow {
 
     Component {
         id: homePage
-        HomeView { theme: design; layoutName: appConfig.homeLayout; onNavigate: page => root.go(page, false) }
+        HomeView { theme: design; layoutName: appConfig.homeLayout; onNavigate: page => root.go(page, false); onMediaDetails: item => root.openMediaDetail(item) }
     }
     Component { id: gamingPage; GamingView { theme: design; onNavigate: page => root.go(page, false) } }
     FolderDialog {
@@ -373,7 +370,7 @@ ApplicationWindow {
         Column {
             spacing: design.px(22)
             PageTitle { theme: design; title: "Media"; subtitle: "Your videos and entertainment apps."; width: parent.width }
-            MediaCollection { theme: design; width: parent.width; immersive: true; onConfigure: mediaFolderDialog.open() }
+            MediaCollection { theme: design; width: parent.width; immersive: true; onConfigure: mediaFolderDialog.open(); onDetails: item => root.openMediaDetail(item) }
             Row {
                 spacing: design.gap
                 TvButton { theme: design; compact: true; label: "Add folder"; symbol: "folder"; onInvoked: mediaFolderDialog.open() }
@@ -416,8 +413,29 @@ ApplicationWindow {
     }
     Component {
         id: appsPage
-        AppCenter { theme: design; editing: root.page === "Favorites" }
+        AppCenter {
+            theme: design; editing: root.page === "Favorites"
+            filter: root.appFilter
+            query: root.appQuery
+            onFilterChanged: root.appFilter = filter
+            onQueryChanged: root.appQuery = query
+            onDetails: key => { root.appDetailKey = key; root.go("Application detail", false) }
+        }
     }
+    Component {
+        id: appDetailPage
+        ApplicationDetail { theme: design; key: root.appDetailKey; onBack: root.goBack() }
+    }
+    Component {
+        id: mediaDetailPage
+        MediaDetail { theme: design; entry: root.mediaDetailItem }
+    }
+    function openMediaDetail(item) {
+        mediaDetailItem = item
+        library.loadMetadata(item.path)
+        go("Media detail", false)
+    }
+
     Component {
         id: settingsPage
         SettingsView {
@@ -434,7 +452,8 @@ ApplicationWindow {
             onLegacy: legacySettings.visible = true
         }
     }
-    Component { id: themesPage; ThemeGallery { theme: design } }
+    Component { id: widgetsPage; WidgetSettings { theme: design } }
+    Component { id: themesPage; ThemeGallery { theme: design; onAccentSettings: legacySettings.visible = true } }
     Component {
         id: personalizePage
         PersonalizationView {
@@ -458,5 +477,5 @@ ApplicationWindow {
         function onSettingsRequested() { root.go("Settings", true) }
         function onLoadingChanged() { appLauncher.loadingId ? loadingTimeout.restart() : loadingTimeout.stop() }
     }
-    onActiveChanged: { if (!active) appLauncher.clearLoading() }
+    onActiveChanged: { if (!active) appLauncher.clearLoading(); else library.refreshPlayback() }
 }

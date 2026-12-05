@@ -9,9 +9,7 @@ Column {
     property bool editing: false
     property string filter: "All"
     property string query: ""
-    property string operation: ""
-    property string picked: ""
-    readonly property var current: entertainment.catalog.find(app => app.desktop_id === picked)
+    signal details(string key)
     spacing: theme.px(16)
 
     PageTitle {
@@ -62,17 +60,54 @@ Column {
         onInvoked: { searchInput.text = center.query; searchDialog.open() }
     }
 
-    TileGrid {
-        width: parent.width; theme: center.theme; columns: 5
-        tiles: entertainment.catalog.filter(app => {
-            const matches = center.filter === "All" || center.filter === app.group ||
+    SectionLabel {
+        theme: center.theme; text: "Featured streaming"
+        visible: center.filter === "All" && !center.query && !center.editing
+    }
+    Row {
+        width: parent.width
+        visible: center.filter === "All" && !center.query && !center.editing
+        spacing: center.theme.gap
+        Repeater {
+            model: entertainment.catalog.filter(app => ["jarvis:netflix", "jarvis:youtube", "jarvis:prime",
+                "jarvis:apple", "jarvis:spotify"].includes(app.desktop_id))
+            BrandCard {
+                required property var modelData
+                theme: center.theme; app: modelData
+                width: (center.width - 4 * center.theme.gap) / 5
+                height: theme.px(134)
+                onInvoked: center.details(app.desktop_id)
+            }
+        }
+    }
+
+    SectionLabel { theme: center.theme; text: center.query ? "Search results" : "Browse " + (center.filter === "All" ? "apps" : center.filter) }
+    Grid {
+        id: catalogGrid
+        width: parent.width; columns: 5; spacing: center.theme.gap
+        readonly property var matches: entertainment.catalog.filter(app => {
+            const category = center.filter === "All" || center.filter === app.group ||
                 (center.filter === "Installed" && app.installed) ||
                 (center.filter === "Available" && (app.available || app.canInstall))
-            return matches && app.name.toLowerCase().includes(center.query.toLowerCase())
-        }).map(app => ({name: app.name, detail: app.detail, color: app.color, symbol: app.group === "Gaming" ? "gaming" : "media",
-                        mark: library.favorites.some(fav => fav.desktop_id === app.desktop_id) ? "★" : "",
-                        key: app.desktop_id}))
-        onChosen: tile => { center.picked = tile.key; details.open() }
+            return category && app.name.toLowerCase().includes(center.query.toLowerCase())
+        })
+        Repeater {
+            model: catalogGrid.matches
+            BrandCard {
+                required property var modelData
+                theme: center.theme; app: modelData; showStatus: true
+                width: (center.width - 4 * center.theme.gap) / 5
+                height: theme.px(150)
+                mark: library.favorites.some(favorite => favorite.desktop_id === app.desktop_id) ? "★" : ""
+                onInvoked: center.details(app.desktop_id)
+            }
+        }
+    }
+    Text {
+        visible: catalogGrid.matches.length === 0
+        width: parent.width; wrapMode: Text.WordWrap
+        color: center.theme.muted; font.pixelSize: center.theme.px(20)
+        text: "No catalog apps match. Installed desktop apps appear below when available."
     }
 
     Repeater {
@@ -117,56 +152,6 @@ Column {
         }
     }
 
-    Dialog {
-        id: details
-        anchors.centerIn: Overlay.overlay; modal: true; width: center.theme.px(620)
-        title: center.current?.name || "Application"
-        standardButtons: Dialog.Close
-        contentItem: ColumnLayout {
-            Label { text: center.current?.detail || "" }
-            Button {
-                text: "Open app"; enabled: !!center.current?.available
-                onClicked: { entertainment.launch(center.picked); details.close() }
-            }
-            Button {
-                text: "Toggle favorite"
-                onClicked: library.toggleFavorite(center.picked)
-            }
-            RowLayout {
-                Button { text: "Move favorite earlier"; onClicked: library.moveFavorite(center.picked, -1) }
-                Button { text: "Move favorite later"; onClicked: library.moveFavorite(center.picked, 1) }
-            }
-            RowLayout {
-                Repeater {
-                    model: ["install", "update", "uninstall"]
-                    Button {
-                        required property string modelData
-                        text: modelData
-                        visible: modelData === "install" ? !!center.current?.canInstall : !!center.current?.managed
-                        enabled: !entertainment.busy
-                        onClicked: { center.operation = modelData; confirm.open() }
-                    }
-                }
-            }
-            Button {
-                visible: center.current?.group === "Custom shortcuts"
-                text: "Remove shortcut"
-                onClicked: { center.operation = "remove shortcut"; confirm.open() }
-            }
-        }
-    }
-    Dialog {
-        id: confirm
-        anchors.centerIn: Overlay.overlay; modal: true
-        title: "Confirm " + center.operation
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        Label { text: center.current?.name || "" }
-        onAccepted: {
-            if (center.operation === "remove shortcut") entertainment.removeShortcut(center.picked)
-            else entertainment.manage(center.picked, center.operation)
-            details.close()
-        }
-    }
     Dialog {
         id: searchDialog
         anchors.centerIn: Overlay.overlay; modal: true; width: center.theme.px(490)

@@ -8,12 +8,17 @@ Rectangle {
     property string icon: ""
     property string symbol: ""
     property bool dimmed: false
-    property color surfaceColor: theme.surface
+    property color surfaceColor: theme.material
     property string artwork: ""
     property string mark: ""
     property bool selected: false
     property bool compact: false
     property bool panel: false
+    property bool branded: false
+    property bool landscapeArt: false
+    property real artworkOpacity: 0.28
+    property int artworkFit: Image.PreserveAspectCrop
+    readonly property color ink: branded ? "#fffaff" : theme.ice
     property bool largeTitle: false
     property bool navigation: false
     readonly property bool tvControl: true
@@ -21,7 +26,7 @@ Rectangle {
 
     implicitWidth: theme.px(panel ? 280 : 164)
     implicitHeight: theme.px(compact ? 51 : panel ? 132 : 140)
-    radius: compact ? height / 2 : theme.radius
+    radius: navigation ? theme.navigationRadius : compact ? height / 2 : theme.radius
     color: activeFocus || pointer.containsMouse ? Qt.tint(surfaceColor, Qt.alpha(theme.glow, 0.36)) :
            selected ? theme.slate : navigation ? "transparent" : surfaceColor
     border.color: activeFocus ? theme.accent : selected ? Qt.alpha(theme.accent, 0.65) : navigation ? "transparent" : theme.line
@@ -33,6 +38,7 @@ Rectangle {
     Accessible.description: detail
     Accessible.onPressAction: invoked()
     Behavior on color { ColorAnimation { duration: control.theme.motion } }
+    Behavior on border.color { ColorAnimation { duration: control.theme.motion } }
     Behavior on scale { NumberAnimation { duration: control.theme.motion; easing.type: Easing.OutCubic } }
 
     Image {
@@ -40,10 +46,21 @@ Rectangle {
         anchors.margins: control.theme.px(2)
         source: control.artwork
         visible: status === Image.Ready
-        fillMode: Image.PreserveAspectCrop
+        fillMode: control.artworkFit
         asynchronous: true
         sourceSize.width: control.theme.px(360)
-        opacity: 0.28
+        opacity: control.artworkOpacity
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: control.radius
+        visible: control.artwork !== "" && control.artworkOpacity > 0.45
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#05000000" }
+            GradientStop { position: 0.55; color: "#32000000" }
+            GradientStop { position: 1; color: "#a6000000" }
+        }
     }
 
     Rectangle {
@@ -54,7 +71,7 @@ Rectangle {
         width: control.width + control.theme.px(6)
         height: control.height + control.theme.px(2)
         radius: control.radius + control.theme.px(2)
-        color: "#40000000"
+        color: control.theme.shadow
     }
 
     Rectangle {
@@ -79,7 +96,7 @@ Rectangle {
         }
         Text {
             text: control.label
-            color: control.dimmed ? control.theme.muted : control.theme.ice
+            color: control.dimmed ? control.theme.muted : control.ink
             font.pixelSize: control.theme.px(18)
             font.weight: Font.DemiBold
         }
@@ -95,13 +112,15 @@ Rectangle {
         Image {
             visible: control.icon !== ""
             anchors.horizontalCenter: parent.horizontalCenter
-            width: control.theme.px(66)
-            height: width
+            width: control.theme.px(control.landscapeArt ? 104 : 68)
+            height: control.theme.px(control.landscapeArt ? 64 : 68)
+            fillMode: Image.PreserveAspectFit
             sourceSize: Qt.size(Math.max(128, width), Math.max(128, width))
             source: control.icon
         }
         JarvisIcon {
             visible: control.symbol !== ""
+            anchors.horizontalCenter: !control.panel ? parent.horizontalCenter : undefined
             symbol: control.symbol
             width: control.theme.px(24); height: width
             ink: control.dimmed ? control.theme.muted : control.theme.accent
@@ -110,7 +129,7 @@ Rectangle {
             width: parent.width
             horizontalAlignment: control.panel ? Text.AlignLeft : Text.AlignHCenter
             text: control.label
-            color: control.dimmed ? control.theme.muted : control.theme.ice
+            color: control.dimmed ? control.theme.muted : control.ink
             font.family: control.theme.family
             font.pixelSize: control.theme.px(control.largeTitle ? 32 : control.panel ? 21 : 19)
             font.weight: Font.DemiBold
@@ -123,7 +142,7 @@ Rectangle {
             width: parent.width
             horizontalAlignment: control.panel ? Text.AlignLeft : Text.AlignHCenter
             text: control.detail
-            color: control.theme.muted
+            color: control.branded ? "#f0e6fa" : control.theme.muted
             font.pixelSize: control.theme.px(16)
             wrapMode: Text.WordWrap
             maximumLineCount: 2

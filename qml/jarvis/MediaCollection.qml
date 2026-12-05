@@ -4,12 +4,14 @@ Column {
     id: collection
     required property Theme theme
     signal configure()
+    signal details(var entry)
     property bool immersive: false
     property bool showHistory: true
     spacing: theme.px(17)
     Repeater {
         model: [
-            {name: library.resumeSupported ? "Recently opened · Resume with mpv" : "Recently opened", items: collection.showHistory ? library.recentlyOpened.slice(0, 8) : []},
+            {name: "Continue watching", items: collection.showHistory ? library.recentlyOpened.filter(item => item.resume > 0).slice(0, 8) : []},
+            {name: "Recently opened", items: collection.showHistory ? library.recentlyOpened.filter(item => !item.resume).slice(0, 8) : []},
             {name: "Movies", items: library.videos.filter(item => item.kind === "Movies")},
             {name: "TV shows", items: library.videos.filter(item => item.kind === "TV shows")},
             {name: "Music", items: library.videos.filter(item => item.kind === "Music")}
@@ -19,12 +21,30 @@ Column {
             visible: modelData.items.length > 0
             width: collection.width; spacing: collection.theme.px(9)
             SectionLabel { theme: collection.theme; text: parent.modelData.name }
-            TileGrid {
-                width: parent.width; theme: collection.theme
-                tiles: parent.modelData.items.map(item => ({
-                    name: item.name, detail: item.kind, artwork: item.artwork, symbol: "media", path: item.path
-                }))
-                onChosen: tile => library.playVideo(tile.path)
+            Grid {
+                id: shelf
+                width: parent.width; spacing: collection.theme.gap
+                readonly property string kind: parent.modelData.items[0]?.kind || "Movies"
+                readonly property real tileWidth: collection.theme.px(kind === "Movies" ? 152 : kind === "Music" ? 168 : 254)
+                columns: Math.max(1, Math.floor((width + spacing) / (tileWidth + spacing)))
+                Repeater {
+                    model: shelf.parent.modelData.items
+                    TvButton {
+                        required property var modelData
+                        theme: collection.theme; panel: true
+                        width: shelf.tileWidth
+                        height: collection.theme.px(modelData.kind === "Movies" ? 228 : modelData.kind === "Music" ? 168 : 146)
+                        artwork: modelData.artwork
+                        artworkOpacity: modelData.artwork ? 0.54 : 0
+                        branded: !!modelData.artwork
+                        surfaceColor: modelData.artwork ? "#121622" : theme.material
+                        symbol: "media"
+                        label: modelData.name
+                        detail: modelData.resume ? "Resume at " + Math.floor(modelData.resume / 60) + ":" +
+                            String(Math.floor(modelData.resume % 60)).padStart(2, "0") : modelData.kind
+                        onInvoked: collection.details(modelData)
+                    }
+                }
             }
         }
     }

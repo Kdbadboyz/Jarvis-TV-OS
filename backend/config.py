@@ -169,6 +169,83 @@ class AppConfig(QObject):
     def save_entries(self, key, entries):
         self._set(key, entries)
 
+    @Property(bool, notify=configChanged)
+    def timedThemes(self):
+        return bool(self._data.get("timedThemes", False))
+
+    @timedThemes.setter
+    def timedThemes(self, value):
+        self._set("timedThemes", bool(value))
+
+    @Property(bool, notify=configChanged)
+    def interfaceSounds(self):
+        return bool(self._data.get("interfaceSounds", False))
+
+    @interfaceSounds.setter
+    def interfaceSounds(self, value):
+        self._set("interfaceSounds", bool(value))
+
+    @Property(bool, notify=configChanged)
+    def ambientEffects(self):
+        return bool(self._data.get("ambientEffects", False))
+
+    @ambientEffects.setter
+    def ambientEffects(self, value):
+        self._set("ambientEffects", bool(value))
+
+    @Property(bool, notify=configChanged)
+    def lowPerformance(self):
+        return bool(self._data.get("lowPerformance", False))
+
+    @lowPerformance.setter
+    def lowPerformance(self, value):
+        self._set("lowPerformance", bool(value))
+
+    @Property("QVariantList", notify=configChanged)
+    def horizonOrder(self):
+        order = ["weather", "clock", "gaming", "media", "favorites", "system"]
+        saved = self._data.get("horizonOrder", [])
+        return list(dict.fromkeys([key for key in saved if key in order] + order))
+
+    @Property("QVariantList", notify=configChanged)
+    def hiddenWidgets(self):
+        return self._data.get("hiddenWidgets", [] if self.showSystemWidget else ["system"])
+
+    @Slot(str)
+    def toggleWidget(self, key):
+        if key not in self.horizonOrder:
+            return
+        hidden = list(self.hiddenWidgets)
+        if key in hidden:
+            hidden.remove(key)
+        else:
+            hidden.append(key)
+        self._set("hiddenWidgets", hidden)
+
+    @Slot(str, int)
+    def moveWidget(self, key, step):
+        order = self.horizonOrder
+        if key not in order or step not in (-1, 1):
+            return
+        old = order.index(key)
+        new = old + step
+        if 0 <= new < len(order):
+            order[old], order[new] = order[new], order[old]
+            self._set("horizonOrder", order)
+
+    @Property("QVariantMap", notify=configChanged)
+    def themeWallpapers(self):
+        return self._data.get("themeWallpapers", {})
+
+    @Slot(str, str)
+    def setThemeWallpaper(self, name, path):
+        choices = dict(self.themeWallpapers)
+        if path:
+            choices[name] = path
+        else:
+            choices.pop(name, None)
+        self._set("themeWallpapers", choices)
+
     def _get_scale(self):
         return float(self._data.get("scale", 1.0))
 

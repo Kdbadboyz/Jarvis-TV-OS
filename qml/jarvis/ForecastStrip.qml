@@ -14,8 +14,8 @@ Row {
             width: (strip.width - 4 * strip.spacing) / 5
             height: strip.height
             radius: strip.theme.px(14)
-            color: "#a8182c43"
-            border.color: "#536285a3"
+            color: strip.theme.material
+            border.color: strip.theme.line
             Column {
                 anchors.centerIn: parent
                 spacing: strip.theme.px(2)

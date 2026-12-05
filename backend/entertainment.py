@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, Property, QProcess, Signal, Slot
 
-from .config import CONFIG_DIR
+from .config import CONFIG_DIR, PROJECT_DIR
 
 # Link destinations are official service entry points. Playback depends on the client and service.
 SERVICES = (
@@ -107,9 +107,10 @@ class Entertainment(QObject):
         for key, label, group, url, color, package in (*SERVICES, *shortcuts):
             native = shutil.which(key) if package and key in ("vlc", "kodi", "retroarch") else None
             installed = package in self._installed
+            art = PROJECT_DIR / "qml" / "assets" / "brands" / (key + ".png")
             result.append({
                 "desktop_id": "jarvis:" + key, "name": label, "group": group, "url": url,
-                "icon_source": "", "color": color, "package": package,
+                "icon_source": "", "brandMark": art.as_uri() if art.is_file() else "", "color": color, "package": package,
                 "available": bool(url and self._browser or installed or native),
                 "installed": installed or bool(native),
                 "managed": installed,

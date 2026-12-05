@@ -1,70 +1,121 @@
 import QtQuick
+import QtQuick.Dialogs
 import "Palette.js" as Palette
 
 Column {
     id: view
     required property Theme theme
+    signal accentSettings()
     property string preview: appConfig.themeName
-    readonly property var colors: Palette.palette(preview)
-    spacing: theme.px(18)
-    PageTitle { theme: view.theme; width: parent.width; title: "Themes & contrast" }
-    Rectangle {
-        width: parent.width; height: view.theme.px(225); radius: view.theme.radius
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: view.colors[0] }
-            GradientStop { position: 0.68; color: view.colors[5] }
-            GradientStop { position: 1; color: view.colors[6] }
+    spacing: theme.px(17)
+    PageTitle { theme: view.theme; width: parent.width; title: "Theme gallery"; subtitle: "Preview a theme in your current home layout." }
+
+    Row {
+        width: parent.width
+        spacing: view.theme.gap
+        Rectangle {
+            id: screen
+            width: (view.width - view.theme.gap) * 0.53
+            height: width * 9 / 16
+            color: previewTheme.obsidian; radius: view.theme.radius
+            clip: true
+            Theme { id: previewTheme; viewportWidth: 1440; nameOverride: view.preview }
+            VisualScene {
+                anchors.fill: parent; theme: previewTheme
+                layoutName: appConfig.homeLayout
+                customWallpaper: appConfig.themeWallpapers[view.preview] ? "file://" + appConfig.themeWallpapers[view.preview] : ""
+            }
+            HomeView {
+                x: screen.width * 0.04; y: screen.height * 0.045
+                width: 1325
+                theme: previewTheme; layoutName: appConfig.homeLayout
+                scale: screen.width / 1440
+                transformOrigin: Item.TopLeft
+                enabled: false
+            }
         }
         Column {
-            anchors.centerIn: parent
-            spacing: view.theme.px(14)
-            Text { text: view.preview; color: "#ffffff"; font.pixelSize: view.theme.px(51); font.weight: Font.Bold }
-            Row {
-                spacing: view.theme.px(12)
-                Repeater {
-                    model: [view.colors[1], view.colors[4], view.colors[5], view.colors[6]]
-                    Rectangle {
-                        required property color modelData
-                        width: view.theme.px(34); height: width; radius: width / 2; color: modelData
-                        border.color: "#c0ffffff"
-                    }
-                }
+            width: (view.width - view.theme.gap) * 0.47
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: view.theme.px(16)
+            PageTitle { theme: view.theme; width: parent.width; title: view.preview; subtitle: appConfig.homeLayout }
+            TvButton {
+                theme: view.theme; compact: true; width: theme.px(216); label: "Apply " + view.preview
+                onInvoked: { appConfig.timedThemes = false; appConfig.themeName = view.preview }
+            }
+            TvButton {
+                theme: view.theme; compact: true; width: theme.px(252); label: "Set theme wallpaper"
+                onInvoked: wallpaperPicker.open()
+            }
+            TvButton {
+                theme: view.theme; compact: true; width: theme.px(252); label: "Use default wallpaper"
+                visible: !!appConfig.themeWallpapers[view.preview]
+                onInvoked: appConfig.setThemeWallpaper(view.preview, "")
             }
         }
     }
     Grid {
-        width: parent.width; columns: 3; spacing: view.theme.gap
+        width: parent.width; columns: 4; spacing: view.theme.gap
         Repeater {
             model: Palette.names
             TvButton {
                 required property string modelData
-                width: (view.width - 2 * view.theme.gap) / 3
-                theme: view.theme; panel: true
+                width: (view.width - 3 * view.theme.gap) / 4
+                theme: view.theme; panel: true; branded: true
                 surfaceColor: Palette.palette(modelData)[1]
-                height: theme.px(82)
+                artwork: "../assets/previews/" + Palette.slug(modelData) + ".webp"
+                artworkOpacity: 0.65
+                artworkFit: Image.PreserveAspectFit
+                height: theme.px(110)
                 label: modelData
-                detail: modelData === appConfig.themeName ? "Current theme" : ""
+                detail: modelData === appConfig.themeName && !appConfig.timedThemes ? "Current theme" : ""
                 selected: modelData === view.preview
                 onInvoked: view.preview = modelData
             }
         }
     }
-    Row {
-        spacing: view.theme.gap
-        TvButton {
-            theme: view.theme; compact: true; width: theme.px(212); label: "Apply " + view.preview
-            onInvoked: appConfig.themeName = view.preview
+    Flow {
+        width: parent.width; spacing: view.theme.gap
+        Repeater {
+            model: [
+                ["Contrast", appConfig.highContrast], ["Automatic day/night", appConfig.timedThemes],
+                ["Ambient light", appConfig.ambientEffects], ["Performance mode", appConfig.lowPerformance],
+                ["Interface sounds", appConfig.interfaceSounds], ["Reduced motion", appConfig.reducedMotion]
+            ]
+            TvButton {
+                required property int index
+                required property var modelData
+                theme: view.theme; compact: true; width: theme.px(250)
+                label: modelData[0] + " · " + (modelData[1] ? "On" : "Off")
+                onInvoked: {
+                    switch (index) {
+                    case 0: appConfig.highContrast = !appConfig.highContrast; break
+                    case 1: appConfig.timedThemes = !appConfig.timedThemes; break
+                    case 2: appConfig.ambientEffects = !appConfig.ambientEffects; break
+                    case 3: appConfig.lowPerformance = !appConfig.lowPerformance; break
+                    case 4: appConfig.interfaceSounds = !appConfig.interfaceSounds; break
+                    case 5: appConfig.reducedMotion = !appConfig.reducedMotion; break
+                    }
+                }
+            }
         }
         TvButton {
-            theme: view.theme; compact: true; width: theme.px(245)
-            label: appConfig.highContrast ? "High contrast: On" : "High contrast: Off"
-            onInvoked: appConfig.highContrast = !appConfig.highContrast
-        }
-        TvButton {
-            theme: view.theme; compact: true; width: theme.px(245)
+            theme: view.theme; compact: true; width: theme.px(250)
             label: appConfig.useCustomAccent ? "Use theme accent" : "Use saved accent"
             onInvoked: appConfig.useCustomAccent = !appConfig.useCustomAccent
+        }
+        TvButton {
+            theme: view.theme; compact: true; width: theme.px(250); label: "Customize accent"
+            onInvoked: view.accentSettings()
+        }
+    }
+    FileDialog {
+        id: wallpaperPicker
+        title: "Choose a theme wallpaper"
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp)"]
+        onAccepted: {
+            const url = selectedFile.toString()
+            if (url.startsWith("file://")) appConfig.setThemeWallpaper(view.preview, decodeURIComponent(url.slice(7)))
         }
     }
 }

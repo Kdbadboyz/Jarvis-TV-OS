@@ -84,7 +84,10 @@ Column {
                 width: (view.width - 2 * view.theme.gap) / 3
                 height: theme.px(246)
                 color: activeFocus ? "#284761" : deviceType.id === "chiaki" ? "#202c50" : deviceType.id === "xbox" ? "#16392f" : "#172f43"
-                artwork: isSaved ? modelData.artwork : ""
+                artwork: isSaved && modelData.artwork ? modelData.artwork :
+                    "../assets/devices/" + (["pc", "playstation", "xbox"].includes(deviceType.icon) ? deviceType.icon : "pc") + ".webp"
+                artworkOpacity: 0.67
+                branded: true
                 label: modelData.name
                 detail: isSaved ? modelData.availability : "Set up device"
                 onInvoked: {

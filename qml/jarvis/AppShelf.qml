@@ -22,8 +22,10 @@ Column {
                 width: Math.floor((shelf.width - (parent.columns - 1) * parent.spacing) / parent.columns)
                 height: theme.px(152)
                 label: modelData.name
-                icon: modelData.icon_source
-                symbol: modelData.desktop_id.startsWith("jarvis:") ? "media" : ""
+                icon: modelData.brandMark || modelData.icon_source
+                branded: !!modelData.color
+                landscapeArt: !!modelData.brandMark
+                symbol: !icon ? "apps" : ""
                 surfaceColor: modelData.color || theme.surface
                 mark: shelf.editing && library.favorites.some(app => app.desktop_id === modelData.desktop_id) ? "★" : ""
                 opacity: appLauncher.loadingId === modelData.desktop_id ? 0.6 : 1

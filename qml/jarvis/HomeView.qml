@@ -6,6 +6,7 @@ Column {
     required property string layoutName
     property date now: new Date()
     signal navigate(string page)
+    signal mediaDetails(var entry)
     spacing: theme.px(23)
 
     Timer { interval: 1000; running: home.visible; repeat: true; onTriggered: home.now = new Date() }
@@ -13,7 +14,7 @@ Column {
     Item {
         visible: home.layoutName === "Hybrid"
         width: parent.width
-        height: theme.px(325)
+        height: theme.px(294)
         Column {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
@@ -56,7 +57,7 @@ Column {
     Item {
         visible: home.layoutName === "Cinema"
         width: parent.width
-        height: home.theme.px(400)
+        height: home.theme.px(320)
         Column {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
@@ -64,7 +65,7 @@ Column {
             spacing: home.theme.px(12)
             Text {
                 text: "Cinema"
-                color: "#fff0e6"
+                color: home.theme.ice
                 font.pixelSize: home.theme.px(104)
                 font.weight: Font.Black
                 font.letterSpacing: -home.theme.px(3)
@@ -72,7 +73,7 @@ Column {
             Text {
                 width: parent.width
                 text: library.videos.length ? "Your films and videos, on the big screen." : "Bring your own films and videos to the big screen."
-                color: "#f2dcd1"
+                color: home.theme.muted
                 font.pixelSize: home.theme.px(23)
                 wrapMode: Text.WordWrap
             }
@@ -93,82 +94,21 @@ Column {
         visible: home.layoutName === "Cinema"
         theme: home.theme; width: parent.width
         onConfigure: home.navigate("Media")
+        onDetails: item => home.mediaDetails(item)
     }
     AppShelf {
         visible: home.layoutName === "Cinema" && library.media.length > 0
         theme: home.theme; width: parent.width; title: "Media apps"; apps: library.media
     }
 
-    Column {
+    HorizonDashboard {
         visible: home.layoutName === "Horizon"
-        width: parent.width
-        spacing: home.theme.px(16)
-        PageTitle { theme: home.theme; width: parent.width; title: "Horizon"; subtitle: Qt.formatDate(home.now, "dddd, MMMM d") }
-        Row {
-            width: parent.width
-            spacing: home.theme.gap
-            Rectangle {
-                width: (parent.width - parent.spacing) * 0.63
-                height: home.theme.px(228)
-                radius: home.theme.radius
-                color: home.theme.slate
-                border.color: home.theme.line
-                Column {
-                    anchors.fill: parent; anchors.margins: home.theme.px(17)
-                    spacing: home.theme.px(7)
-                    Text {
-                        text: weather.icon + "  " + home.theme.temperature(weather.temperature) + "   " + (weather.location || "Weather")
-                        color: home.theme.ice
-                        font.pixelSize: home.theme.px(35); font.weight: Font.DemiBold
-                    }
-                    Text {
-                        text: weather.condition + "  ·  Feels like " + home.theme.temperature(weather.feelsLike)
-                        color: home.theme.muted; font.pixelSize: home.theme.px(18)
-                    }
-                    ForecastStrip { theme: home.theme; width: parent.width }
-                }
-            }
-            Column {
-                width: (parent.width - parent.spacing) * 0.37
-                spacing: home.theme.px(12)
-                DashboardCard {
-                    theme: home.theme; width: parent.width; height: home.theme.px(105)
-                    label: "Local time"; value: home.theme.time(home.now)
-                }
-                Row {
-                    width: parent.width
-                    spacing: home.theme.px(10)
-                    TvButton {
-                        width: (parent.width - parent.spacing) / 2; height: home.theme.px(111)
-                        theme: home.theme; panel: true; symbol: "gaming"
-                        label: "Gaming"; detail: gaming.devices.length + " saved"
-                        onInvoked: home.navigate("Gaming")
-                    }
-                    TvButton {
-                        width: (parent.width - parent.spacing) / 2; height: home.theme.px(111)
-                        theme: home.theme; panel: true; symbol: "media"
-                        label: "Media"; detail: library.videos.length ? library.videos.length + " videos" : "Local library"
-                        onInvoked: home.navigate("Media")
-                    }
-                }
-            }
-        }
-    }
-
-    TileGrid {
-        visible: home.layoutName === "Horizon" && gaming.devices.length > 0
-        width: parent.width; theme: home.theme
-        tiles: gaming.devices.slice(0, 4).map(device => ({name: device.name, detail: device.availability, symbol: "gaming", key: device.id}))
-        onChosen: tile => { gaming.selectDevice(tile.key); home.navigate("Gaming") }
-    }
-    DashboardCard {
-        visible: home.layoutName === "Horizon" && appConfig.showSystemWidget
-        theme: home.theme; width: parent.width
-        label: "System information"; value: Qt.platform.os; detail: "Open Advanced settings for hardware and live metrics"
+        theme: home.theme; width: parent.width; now: home.now
+        onNavigate: page => home.navigate(page)
     }
 
     Column {
-        visible: home.layoutName !== "Cinema"
+        visible: home.layoutName === "Hybrid"
         width: parent.width
         spacing: home.theme.px(13)
         AppShelf {
