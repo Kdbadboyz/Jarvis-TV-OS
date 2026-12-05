@@ -17,7 +17,8 @@ Column {
         {id: "xbox", name: "Xbox", icon: "xbox"},
         {id: "steam", name: "Steam", icon: "gaming"},
         {id: "retro", name: "Retro gaming", icon: "gaming"},
-        {id: "cloud", name: "Cloud gaming", icon: "network"}
+        {id: "cloud", name: "Xbox Cloud Gaming", icon: "network"},
+        {id: "geforce", name: "GeForce NOW", icon: "gaming"}
     ]
     function typeFor(key) { return types.find(type => type.id === key) || types[0] }
     function providerFor(key) { return gaming.providers.find(provider => provider.id === key) }
@@ -30,6 +31,10 @@ Column {
         hostInput.text = device ? device.host : ""
         artInput.text = device && device.artwork ? decodeURIComponent(device.artwork.replace(/^file:\/\//, "")) : ""
         streamInput.text = "Desktop"
+        macInput.text = device?.mac || ""
+        resolutionInput.currentIndex = Math.max(0, ["", "1280x720", "1920x1080", "3840x2160"].indexOf(device?.resolution || ""))
+        fpsInput.value = device?.fps || 0
+        bitrateInput.value = device?.bitrate || 0
         deviceDialog.open()
     }
 
@@ -46,6 +51,11 @@ Column {
             theme: view.theme; compact: true; width: theme.px(196)
             symbol: "settings"; label: "Streaming setup"
             onInvoked: view.navigate("Providers")
+        }
+        TvButton {
+            theme: view.theme; compact: true; label: "Discover"
+            symbol: "network"
+            onInvoked: gaming.discover()
         }
         TvButton {
             theme: view.theme; compact: true; label: "Disconnect"
@@ -71,7 +81,7 @@ Column {
                 color: activeFocus ? "#284761" : deviceType.id === "chiaki" ? "#202c50" : deviceType.id === "xbox" ? "#16392f" : "#172f43"
                 artwork: isSaved ? modelData.artwork : ""
                 label: modelData.name
-                detail: isSaved ? "●  Availability unverified" : "Set up device"
+                detail: isSaved ? modelData.availability : "Set up device"
                 onInvoked: {
                     view.present(isSaved ? modelData : null)
                     if (!isSaved) {
@@ -98,6 +108,20 @@ Column {
         wrapMode: Text.WordWrap
         color: view.theme.muted
         font.pixelSize: view.theme.px(19)
+    }
+
+    TileGrid {
+        width: parent.width; theme: view.theme
+        visible: tiles.length > 0
+        tiles: gaming.discovered.map(device => ({name: device.name, detail: device.host, host: device.host, symbol: "pc"}))
+        onChosen: tile => {
+            view.present(null)
+            view.selecting = false
+            view.selectedProvider = "moonlight"
+            nameInput.text = tile.name
+            hostInput.text = tile.host
+            nameInput.forceActiveFocus()
+        }
     }
 
     component FormField: TextField {
@@ -174,6 +198,15 @@ Column {
                 FormField { id: hostInput; Layout.fillWidth: true; placeholderText: "Hostname or IP address"; KeyNavigation.down: artInput }
                 FormField { id: artInput; Layout.fillWidth: true; placeholderText: "Artwork file path (optional)"; KeyNavigation.down: streamInput }
                 FormField { id: streamInput; Layout.fillWidth: true; placeholderText: "Sunshine stream name"; visible: view.selectedProvider === "moonlight" }
+                FormField { id: macInput; Layout.fillWidth: true; placeholderText: "Optional MAC address for Wake-on-LAN" }
+                RowLayout {
+                    visible: view.selectedProvider === "moonlight"
+                    ComboBox { id: resolutionInput; model: ["Client resolution", "1280x720", "1920x1080", "3840x2160"] }
+                    Label { text: "FPS (0 = client)" }
+                    SpinBox { id: fpsInput; from: 0; to: 120; editable: true }
+                    Label { text: "kbps" }
+                    SpinBox { id: bitrateInput; from: 0; to: 150000; stepSize: 1000; editable: true }
+                }
                 Flow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: childrenRect.height
@@ -187,8 +220,10 @@ Column {
                         text: "Save device"
                         enabled: nameInput.text.trim() !== ""
                         onClicked: {
-                            gaming.saveDevice(view.activeDevice ? view.activeDevice.id : "", nameInput.text,
-                                              view.selectedProvider, hostInput.text, artInput.text)
+                            const id = gaming.saveDevice(view.activeDevice ? view.activeDevice.id : "", nameInput.text,
+                                                    view.selectedProvider, hostInput.text, artInput.text)
+                        if (id) gaming.saveStreamPreferences(id, resolutionInput.currentIndex ? resolutionInput.currentText : "",
+                                                             fpsInput.value, bitrateInput.value, macInput.text.trim())
                             deviceDialog.close()
                         }
                     }
@@ -201,7 +236,30 @@ Column {
                         visible: view.selectedProvider === "moonlight" && !!view.providerFor(view.selectedProvider)?.installed
                         enabled: hostInput.text.trim() !== "" && streamInput.text.trim() !== ""
                         text: "Connect"
-                        onClicked: { gaming.connectMoonlight(hostInput.text, streamInput.text); deviceDialog.close() }
+                        onClicked: { gaming.connectMoonlight(hostInput.text, streamInput.text, view.activeDevice?.id || ""); deviceDialog.close() }
+                    }
+                    Button {
+                        visible: view.selectedProvider === "moonlight" && !!view.providerFor(view.selectedProvider)?.installed
+                        text: "Pair"
+                        onClicked: { gaming.pair(hostInput.text); deviceDialog.close() }
+                    }
+                    Button {
+                        visible: view.activeDevice !== null && view.selectedProvider === "moonlight"
+                        text: "Check reachability"
+                        onClicked: { gaming.verify(view.activeDevice.id); deviceDialog.close() }
+                    }
+                    Button {
+                        visible: !!view.activeDevice?.mac
+                        text: "Wake"
+                        onClicked: { gaming.wake(view.activeDevice.id); deviceDialog.close() }
+                    }
+                    Button {
+                        visible: ["cloud", "geforce"].includes(view.selectedProvider)
+                        text: "Open in browser"
+                        onClicked: {
+                            entertainment.launch(view.selectedProvider === "cloud" ? "jarvis:xbox-cloud" : "jarvis:geforce")
+                            deviceDialog.close()
+                        }
                     }
                     Button {
                         visible: view.activeDevice !== null

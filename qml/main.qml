@@ -355,11 +355,11 @@ ApplicationWindow {
             TileGrid {
                 width: parent.width; theme: design
                 tiles: gaming.providers.map(provider => ({
-                    name: provider.name, detail: provider.planned ? "Integration planned" : provider.description +
+                    name: provider.name, detail: provider.browser ? "Browser application" : provider.description +
                         " · " + (provider.installed ? "Client available" : "Client not installed"),
-                    symbol: "gaming", dimmed: !provider.installed, provider: provider.id
+                    symbol: "gaming", dimmed: !provider.installed, provider: provider.id, browser: provider.browser
                 }))
-                onChosen: tile => gaming.openClient(tile.provider)
+                onChosen: tile => tile.browser ? entertainment.launch(tile.provider === "cloud" ? "jarvis:xbox-cloud" : "jarvis:geforce") : gaming.openClient(tile.provider)
             }
             Text { text: gaming.status; color: design.muted; font.pixelSize: design.px(17) }
         }
