@@ -42,7 +42,7 @@ class SystemStatus(QObject):
             if name in ("MemTotal", "MemAvailable"):
                 mem[name] = int(value.split()[0]) / 2**20
         total_ram = mem.get("MemTotal")
-        used_ram = total_ram - mem["MemAvailable"] if total_ram and "MemAvailable" in mem else None
+        used_ram = max(0, min(total_ram, total_ram - mem["MemAvailable"])) if total_ram and "MemAvailable" in mem else None
         try:
             disk = shutil.disk_usage(Path.home())
         except OSError:

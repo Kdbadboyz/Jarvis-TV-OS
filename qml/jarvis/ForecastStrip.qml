@@ -22,7 +22,7 @@ Row {
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.abbr; color: strip.theme.ice; font.pixelSize: strip.theme.px(16); font.weight: Font.DemiBold }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.icon; font.pixelSize: strip.theme.px(23) }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: strip.theme.degrees(modelData.max) + "° / " + strip.theme.degrees(modelData.min) + "°"; color: strip.theme.ice; font.pixelSize: strip.theme.px(17) }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.rain + "% rain"; color: strip.theme.muted; font.pixelSize: strip.theme.px(13) }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.chance === null ? "—" : modelData.chance + "% " + modelData.precipitation; color: strip.theme.muted; font.pixelSize: strip.theme.px(13) }
             }
         }
     }

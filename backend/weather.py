@@ -135,7 +135,11 @@ class WeatherProvider(QObject):
         codes = daily.get("weather_code") or []
         tmax = daily.get("temperature_2m_max") or []
         tmin = daily.get("temperature_2m_min") or []
-        rain = daily.get("precipitation_probability_max") or []
+        chance = daily.get("precipitation_probability_max") or []
+
+        def amount(key, index):
+            values = daily.get(key) or []
+            return (values[index] or 0) if index < len(values) else 0
         out: list[dict] = []
         n = min(5, len(times), len(codes), len(tmax), len(tmin))
         for i in range(n):
@@ -145,7 +149,19 @@ class WeatherProvider(QObject):
             except (ValueError, TypeError):
                 abbr = "—"
             code = codes[i] if i < len(codes) else -1
-            r = rain[i] if i < len(rain) and rain[i] is not None else 0
+            probability = chance[i] if i < len(chance) else None
+            rain = amount("rain_sum", i) + amount("showers_sum", i)
+            snow = amount("snowfall_sum", i)
+            if snow > 0 and rain > 0:
+                precipitation = "rain / snow"
+            elif snow > 0 or code in (71, 73, 75, 77, 85, 86):
+                precipitation = "snow"
+            elif code in (56, 57, 66, 67):
+                precipitation = "freezing precip."
+            elif rain > 0 or code in (51, 53, 55, 61, 63, 65, 80, 81, 82):
+                precipitation = "rain"
+            else:
+                precipitation = "precip."
             try:
                 mx = int(round(float(tmax[i])))
                 mn = int(round(float(tmin[i])))
@@ -156,7 +172,8 @@ class WeatherProvider(QObject):
                     "abbr": abbr,
                     "min": mn,
                     "max": mx,
-                    "rain": int(r),
+                    "chance": int(probability) if probability is not None else None,
+                    "precipitation": precipitation,
                     "icon": WMO_ICONS.get(code, "☁️"),
                 }
             )
@@ -201,9 +218,9 @@ class WeatherProvider(QObject):
             url = (
                 f"https://api.open-meteo.com/v1/forecast"
                 f"?latitude={self._lat}&longitude={self._lon}"
-                f"&current=temperature_2m,apparent_temperature,weather_code"
+                f"&current=temperature_2m,apparent_temperature,weather_code,is_day"
                 f"&daily=weather_code,temperature_2m_max,temperature_2m_min,"
-                f"precipitation_probability_max"
+                f"precipitation_probability_max,rain_sum,showers_sum,snowfall_sum"
                 f"&forecast_days=5&timezone=auto"
             )
             req = urllib.request.Request(
@@ -220,7 +237,10 @@ class WeatherProvider(QObject):
             self._temp = f"{temp:.0f}°C" if temp is not None else "--°C"
             self._feels = f"{feels:.0f}°C" if feels is not None else "--°C"
             self._condition = WMO_DESCRIPTIONS.get(code, "Unknown")
-            self._icon = WMO_ICONS.get(code, "☁️")
+            if current.get("is_day") == 0 and code in (0, 1, 2):
+                self._icon = "🌙" if code in (0, 1) else "☁️"
+            else:
+                self._icon = WMO_ICONS.get(code, "☁️")
             daily = data.get("daily")
             if daily:
                 self._forecast_json = json.dumps(self._build_forecast(daily))

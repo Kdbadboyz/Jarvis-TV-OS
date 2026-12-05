@@ -84,6 +84,11 @@ Column {
         }
     }
 
+    AppShelf {
+        visible: home.layoutName === "Cinema"
+        theme: home.theme; width: parent.width; title: "Streaming apps"
+        apps: entertainment.catalog.filter(app => ["jarvis:netflix", "jarvis:youtube", "jarvis:prime", "jarvis:disney", "jarvis:plex"].includes(app.desktop_id))
+    }
     MediaCollection {
         visible: home.layoutName === "Cinema"
         theme: home.theme; width: parent.width
@@ -106,8 +111,8 @@ Column {
                 width: (parent.width - parent.spacing) * 0.63
                 height: home.theme.px(228)
                 radius: home.theme.radius
-                color: "#192f47"
-                border.color: "#3c5670"
+                color: home.theme.slate
+                border.color: home.theme.line
                 Column {
                     anchors.fill: parent; anchors.margins: home.theme.px(17)
                     spacing: home.theme.px(7)
@@ -150,6 +155,18 @@ Column {
         }
     }
 
+    TileGrid {
+        visible: home.layoutName === "Horizon" && gaming.devices.length > 0
+        width: parent.width; theme: home.theme
+        tiles: gaming.devices.slice(0, 4).map(device => ({name: device.name, detail: device.availability, symbol: "gaming"}))
+        onChosen: home.navigate("Gaming")
+    }
+    DashboardCard {
+        visible: home.layoutName === "Horizon" && appConfig.showSystemWidget
+        theme: home.theme; width: parent.width
+        label: "System information"; value: Qt.platform.os; detail: "Open Advanced settings for hardware and live metrics"
+    }
+
     Column {
         visible: home.layoutName !== "Cinema"
         width: parent.width
@@ -185,9 +202,13 @@ Column {
                 width: (home.width - 3 * home.theme.gap) / 4
                 height: theme.px(124)
                 symbol: modelData.icon; label: modelData.name; detail: modelData.detail
-                surfaceColor: modelData.tint
+                surfaceColor: Qt.tint(home.theme.surface, Qt.alpha(modelData.tint, 0.35))
                 onInvoked: home.navigate(modelData.name)
             }
         }
+    }
+    AppShelf {
+        visible: home.layoutName === "Hybrid" && appConfig.showRecents && library.recents.length > 0
+        theme: home.theme; width: parent.width; title: "Recently opened apps"; apps: library.recents
     }
 }

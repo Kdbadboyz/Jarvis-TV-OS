@@ -105,4 +105,17 @@ Column {
             }
         }
     }
+    Row {
+        spacing: view.theme.gap
+        TvButton {
+            theme: view.theme; compact: true; width: theme.px(255)
+            label: appConfig.showRecents ? "Hybrid recents: On" : "Hybrid recents: Off"
+            onInvoked: appConfig.showRecents = !appConfig.showRecents
+        }
+        TvButton {
+            theme: view.theme; compact: true; width: theme.px(285)
+            label: appConfig.showSystemWidget ? "Horizon system widget: On" : "Horizon system widget: Off"
+            onInvoked: appConfig.showSystemWidget = !appConfig.showSystemWidget
+        }
+    }
 }
