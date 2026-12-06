@@ -112,7 +112,7 @@ ApplicationWindow {
             if (previous) previous.forceActiveFocus()
             else focusTab()
         } else {
-            focusContent(saved.key)
+            focusContentAt(saved.key)
         }
     }
 
@@ -189,7 +189,9 @@ ApplicationWindow {
         }
     }
 
-    function focusContent(preferredKey) {
+    function focusContent() { focusContentAt("") }
+
+    function focusContentAt(preferredKey) {
         const controls = []
         if (content.item)
             collectControls(content.item, controls)
