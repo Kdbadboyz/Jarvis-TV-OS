@@ -9,7 +9,7 @@ Column {
     signal mediaDetails(var entry)
     spacing: theme.px(23)
 
-    Timer { interval: 1000; running: home.visible; repeat: true; onTriggered: home.now = new Date() }
+    Timer { interval: 15000; running: home.visible && home.enabled; repeat: true; onTriggered: home.now = new Date() }
 
     Item {
         visible: home.layoutName === "Hybrid"
@@ -38,7 +38,9 @@ Column {
                 font.weight: Font.DemiBold
             }
             Text {
-                text: weather.location || ""
+                text: [weather.location, weather.status].filter(item => item).join(" · ")
+                width: home.width * 0.48
+                elide: Text.ElideRight
                 color: home.theme.muted
                 font.pixelSize: home.theme.px(18)
             }

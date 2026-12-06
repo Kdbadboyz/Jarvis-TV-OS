@@ -14,9 +14,10 @@ class AppLauncher(QObject):
     settingsRequested = Signal()
     loadingChanged = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, x11_enabled=True):
         super().__init__(parent)
         self._loading_id = ""
+        self._x11_enabled = x11_enabled
 
     def _get_loading_id(self):
         return self._loading_id
@@ -43,7 +44,7 @@ class AppLauncher(QObject):
 
         self._set_loading_id(desktop_id)
 
-        if wm_class:
+        if wm_class and self._x11_enabled:
             existing = x11.find_window_by_class(wm_class)
             if existing:
                 self._fullscreen_window(existing)
@@ -57,7 +58,7 @@ class AppLauncher(QObject):
         except ValueError:
             parts = exec_cmd.split()
 
-        windows_before = x11.get_all_window_ids()
+        windows_before = x11.get_all_window_ids() if self._x11_enabled else set()
 
         try:
             proc = subprocess.Popen(
@@ -70,10 +71,11 @@ class AppLauncher(QObject):
             self.launched.emit(desktop_id)
             threading.Thread(target=self._wait_for_exit, args=(proc, desktop_id), daemon=True).start()
 
-            self.fullscreen_process(proc.pid, windows_before)
+            self.fullscreen_process(proc.pid, windows_before, wm_class)
             return True
-        except (OSError, ValueError, IndexError):
+        except (OSError, ValueError, IndexError) as exc:
             self._set_loading_id("")
+            self.launchFailed.emit(desktop_id, f"Could not start the app: {exc}")
             return False
 
     def _wait_for_exit(self, process, desktop_id):
@@ -81,10 +83,12 @@ class AppLauncher(QObject):
         if code > 0:
             self.launchFailed.emit(desktop_id, f"App exited with status {code}. Check the installed client or browser.")
 
-    def fullscreen_process(self, pid, windows_before):
+    def fullscreen_process(self, pid, windows_before, wm_class=""):
+        if not self._x11_enabled:
+            return
         threading.Thread(
             target=self._make_fullscreen,
-            args=(pid, windows_before),
+            args=(pid, windows_before, wm_class),
             daemon=True,
         ).start()
 
@@ -93,33 +97,17 @@ class AppLauncher(QObject):
         x11.remove_decorations(wid)
         x11.set_fullscreen(wid)
 
-    def _make_fullscreen(self, pid, windows_before):
-        """Wait for the launched app's window(s) and make them fullscreen."""
+    def _make_fullscreen(self, pid, windows_before, wm_class=""):
+        """Only change new windows attributable to the launched application."""
+        deadline = time.monotonic() + 12
         applied = set()
-
-        for attempt in range(120):
-            time.sleep(0.1)
-
-            candidates = set(x11.find_windows_by_pid(pid))
-
-            if not candidates and attempt > 20:
-                current = x11.get_all_window_ids()
-                candidates = current - windows_before
-
-            new = candidates - applied
-            for wid in new:
-                name = x11.window_name(wid)
-                if "LauncherTV" in name:
+        while time.monotonic() < deadline:
+            time.sleep(0.2)
+            new = x11.get_all_window_ids() - windows_before - applied
+            for wid in x11.match_launch_windows(pid, new, wm_class):
+                if "LauncherTV" in x11.window_name(wid):
                     continue
-                time.sleep(0.15)
                 self._fullscreen_window(wid)
                 applied.add(wid)
-
-            if applied:
-                time.sleep(1.0)
-                extra = set(x11.find_windows_by_pid(pid)) - applied
-                for wid in extra:
-                    name = x11.window_name(wid)
-                    if "LauncherTV" not in name:
-                        self._fullscreen_window(wid)
-                return
+                # Permit a main window to follow an initial splash.
+                deadline = min(deadline, time.monotonic() + 1.5)

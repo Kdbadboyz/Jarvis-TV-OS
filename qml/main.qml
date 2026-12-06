@@ -19,7 +19,11 @@ ApplicationWindow {
     property string appQuery: ""
     property var mediaDetailItem: null
     property var history: []
+    property var overlayOrigin: null
+    property bool editingFavorites: false
     property var wallpapers: []
+    property string cachedWallpaperFolder: ""
+    property string lastAccentSource: ""
     property int wallpaperIndex: 0
     readonly property string wallpaper: appConfig.themeWallpapers[design.themeName]
                                         ? "file://" + appConfig.themeWallpapers[design.themeName]
@@ -35,6 +39,9 @@ ApplicationWindow {
     Theme { id: design; viewportWidth: root.width }
 
     function refreshWallpapers() {
+        if (cachedWallpaperFolder === appConfig.backgroundFolder)
+            return
+        cachedWallpaperFolder = appConfig.backgroundFolder
         const updated = appConfig.backgroundImages()
         if (JSON.stringify(updated) !== JSON.stringify(wallpapers)) {
             wallpaperIndex = 0
@@ -43,8 +50,12 @@ ApplicationWindow {
     }
 
     function updateAccent() {
-        if (appConfig.autoAccentColor && wallpaper)
-            appConfig.highlightColor = appConfig.colorFromImage(wallpaper)
+        const source = appConfig.autoAccentColor ? wallpaper : ""
+        if (source === lastAccentSource)
+            return
+        lastAccentSource = source
+        if (source)
+            appConfig.highlightColor = appConfig.colorFromImage(source)
     }
 
     onWallpaperChanged: updateAccent()
@@ -57,7 +68,7 @@ ApplicationWindow {
 
     Timer {
         interval: appConfig.slideshowInterval * 1000
-        running: !appConfig.backgroundImage && root.wallpapers.length > 1
+        running: root.active && !appConfig.backgroundImage && !appConfig.themeWallpapers[design.themeName] && root.wallpapers.length > 1
         repeat: true
         onTriggered: root.wallpaperIndex = (root.wallpaperIndex + 1) % root.wallpapers.length
     }
@@ -82,10 +93,42 @@ ApplicationWindow {
         }
     }
 
+    function focusSnapshot() {
+        const focused = activeFocusItem
+        return {
+            page: page, scroll: body.contentY, tab: !!focused?.navigation,
+            key: focused?.tvControl ? focused.focusKey : ""
+        }
+    }
+
+    function restoreFocus(saved) {
+        if (saved.page !== page)
+            return
+        body.contentY = Math.min(maxScroll(), Math.max(0, saved.scroll))
+        if (saved.tab) {
+            const tabs = []
+            collectControls(nav, tabs)
+            const previous = tabs.find(tab => tab.focusKey === saved.key)
+            if (previous) previous.forceActiveFocus()
+            else focusTab()
+        } else {
+            focusContent(saved.key)
+        }
+    }
+
+    function openLegacy() {
+        overlayOrigin = focusSnapshot()
+        legacySettings.visible = true
+    }
+
     function go(destination, primary) {
         if (destination === page)
             return
-        history = primary ? [] : history.concat([page])
+        if (primary)
+            editingFavorites = false
+        else if (destination === "Favorites")
+            editingFavorites = true
+        history = primary ? [] : history.concat([focusSnapshot()])
         page = destination
         body.contentY = 0
         if (design.motion) pageFade.restart()
@@ -94,6 +137,7 @@ ApplicationWindow {
     }
 
     function goHome() {
+        overlayOrigin = null
         legacySettings.visible = false
         history = []
         go("Home", true)
@@ -103,10 +147,11 @@ ApplicationWindow {
 
     function goBack() {
         if (history.length) {
-            page = history[history.length - 1]
+            const previous = history[history.length - 1]
             history = history.slice(0, -1)
-            body.contentY = 0
-            Qt.callLater(focusContent)
+            page = previous.page
+            if (design.motion) pageFade.restart()
+            Qt.callLater(restoreFocus, previous)
         } else if (page !== "Home") {
             goHome()
         } else {
@@ -125,23 +170,34 @@ ApplicationWindow {
             collectControls(child, controls)
     }
 
-    function reveal(item) {
-        let bounds = item.mapToItem(body.contentItem, 0, 0)
-        const margin = design.px(12)
-        if (bounds.y - margin < body.contentY)
-            body.contentY = Math.max(0, bounds.y - margin)
-        else if (bounds.y + item.height + margin > body.contentY + body.height)
-            body.contentY = Math.min(body.contentHeight - body.height,
-                                    bounds.y + item.height + margin - body.height)
+    function maxScroll() {
+        return Math.max(0, body.contentHeight - body.height)
     }
 
-    function focusContent() {
-        let controls = []
+    function reveal(item) {
+        const bounds = item.mapToItem(body.contentItem, 0, 0, item.width, item.height)
+        const margin = design.px(14)
+        let destination = body.contentY
+        if (bounds.height + 2 * margin >= body.height || bounds.y - margin < body.contentY)
+            destination = bounds.y - margin
+        else if (bounds.y + bounds.height + margin > body.contentY + body.height)
+            destination = bounds.y + bounds.height + margin - body.height
+        const next = Math.max(0, Math.min(maxScroll(), destination))
+        if (Math.abs(body.contentY - next) >= 1) {
+            body.cancelFlick()
+            body.contentY = next
+        }
+    }
+
+    function focusContent(preferredKey) {
+        const controls = []
         if (content.item)
             collectControls(content.item, controls)
-        if (controls.length) {
-            controls[0].forceActiveFocus()
-            reveal(controls[0])
+        const next = preferredKey ? controls.find(control => control.focusKey === preferredKey) : controls[0]
+        if (next || controls.length) {
+            const target = next || controls[0]
+            target.forceActiveFocus()
+            reveal(target)
         } else {
             focusTab()
         }
@@ -150,6 +206,12 @@ ApplicationWindow {
     function moveFocus(key) {
         if (key === Qt.Key_Home) { goHome(); return true }
         if (key === Qt.Key_Escape || key === Qt.Key_Back) { goBack(); return true }
+        if (key === Qt.Key_PageDown || key === Qt.Key_PageUp) {
+            body.cancelFlick()
+            const direction = key === Qt.Key_PageDown ? 1 : -1
+            body.contentY = Math.max(0, Math.min(maxScroll(), body.contentY + direction * body.height * 0.85))
+            return true
+        }
 
         const tabFocus = activeFocusItem && activeFocusItem.navigation
         const current = activeFocusItem
@@ -285,7 +347,12 @@ ApplicationWindow {
             anchors.right: parent.right
             clip: true
             contentWidth: width
-            contentHeight: content.height + design.px(60)
+            contentHeight: content.y + content.height + design.px(34)
+            ScrollBar.vertical: ScrollBar {
+                policy: ScrollBar.AsNeeded
+                width: design.px(10)
+                active: body.moving || body.contentY > 0
+            }
             boundsBehavior: Flickable.StopAtBounds
             Loader {
                 id: content
@@ -370,11 +437,10 @@ ApplicationWindow {
         Column {
             spacing: design.px(22)
             PageTitle { theme: design; title: "Media"; subtitle: "Your videos and entertainment apps."; width: parent.width }
-            MediaCollection { theme: design; width: parent.width; immersive: true; onConfigure: mediaFolderDialog.open(); onDetails: item => root.openMediaDetail(item) }
             Row {
                 spacing: design.gap
                 TvButton { theme: design; compact: true; label: "Add folder"; symbol: "folder"; onInvoked: mediaFolderDialog.open() }
-                TvButton { theme: design; compact: true; label: "Refresh"; symbol: "update"; onInvoked: library.refreshVideos() }
+                TvButton { theme: design; compact: true; label: library.scanning ? "Indexing…" : "Refresh"; enabled: !library.scanning; symbol: "update"; onInvoked: library.refreshVideos() }
                 TvButton { theme: design; compact: true; width: theme.px(192); label: "Add media server"; onInvoked: serverDialog.open() }
                 TvButton {
                     theme: design; compact: true; width: theme.px(192); label: "Manage folders"
@@ -382,6 +448,7 @@ ApplicationWindow {
                     onInvoked: sourcesDialog.open()
                 }
             }
+            MediaCollection { theme: design; width: parent.width; immersive: true; onConfigure: mediaFolderDialog.open(); onDetails: item => root.openMediaDetail(item) }
             AppShelf {
                 theme: design; width: parent.width; title: "Media services"
                 apps: entertainment.catalog.filter(app => ["jarvis:plex", "jarvis:jellyfin", "jarvis:kodi", "jarvis:vlc"].includes(app.desktop_id) ||
@@ -414,7 +481,8 @@ ApplicationWindow {
     Component {
         id: appsPage
         AppCenter {
-            theme: design; editing: root.page === "Favorites"
+            theme: design; editing: root.editingFavorites
+            onEditingChanged: root.editingFavorites = editing
             filter: root.appFilter
             query: root.appQuery
             onFilterChanged: root.appFilter = filter
@@ -441,7 +509,7 @@ ApplicationWindow {
         SettingsView {
             theme: design
             onNavigate: page => root.go(page, false)
-            onLegacy: legacySettings.visible = true
+            onLegacy: root.openLegacy()
         }
     }
     Component {
@@ -449,17 +517,17 @@ ApplicationWindow {
         SystemDashboard {
             theme: design
             onNavigate: page => root.go(page, false)
-            onLegacy: legacySettings.visible = true
+            onLegacy: root.openLegacy()
         }
     }
     Component { id: widgetsPage; WidgetSettings { theme: design } }
-    Component { id: themesPage; ThemeGallery { theme: design; onAccentSettings: legacySettings.visible = true } }
+    Component { id: themesPage; ThemeGallery { theme: design; onAccentSettings: root.openLegacy() } }
     Component {
         id: personalizePage
         PersonalizationView {
             theme: design
             onNavigate: page => root.go(page, false)
-            onLegacy: legacySettings.visible = true
+            onLegacy: root.openLegacy()
         }
     }
 
@@ -468,7 +536,33 @@ ApplicationWindow {
         anchors.fill: parent
         visible: false
         z: 5
-        onVisibleChanged: visible ? forceActiveFocus() : root.focusContent()
+        onVisibleChanged: {
+            if (visible) forceActiveFocus()
+            else if (root.overlayOrigin) {
+                Qt.callLater(root.restoreFocus, root.overlayOrigin)
+                root.overlayOrigin = null
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottomMargin: design.px(18)
+        width: Math.min(parent.width - design.px(48), message.implicitWidth + design.px(32))
+        height: message.implicitHeight + design.px(20)
+        radius: design.radius
+        color: design.slate
+        border.color: design.accent
+        z: 10
+        visible: appConfig.persistenceError !== ""
+        Text {
+            id: message
+            anchors.centerIn: parent
+            text: appConfig.persistenceError
+            color: design.ice
+            font.pixelSize: design.px(17)
+        }
     }
 
     Timer { id: loadingTimeout; interval: 8000; onTriggered: appLauncher.clearLoading() }

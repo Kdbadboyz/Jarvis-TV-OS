@@ -1,10 +1,14 @@
 import json
+import logging
 import os
 import tempfile
+import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal, Slot, Property, Qt
-from PySide6.QtGui import QImage, QColor
+from PySide6.QtCore import QObject, Signal, Slot, Property, QUrl, QSize
+from PySide6.QtGui import QImageReader, QColor
+
+log = logging.getLogger(__name__)
 
 CONFIG_DIR = Path.home() / ".config" / "LauncherTV"
 CONFIG_FILE = CONFIG_DIR / "config.json"
@@ -44,33 +48,64 @@ DEFAULTS = {
 
 class AppConfig(QObject):
     configChanged = Signal()
+    persistenceChanged = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._data = {**DEFAULTS, "launchCounts": {}, "gamingDevices": []}
+        self._persistence_error = ""
         self._load()
 
     # ── persistence ──────────────────────────────────────────────
 
     def _load(self):
-        if CONFIG_FILE.is_file():
-            try:
-                with open(CONFIG_FILE) as f:
-                    self._data.update(json.load(f))
-            except Exception:
-                pass
+        try:
+            with CONFIG_FILE.open(encoding="utf-8") as file:
+                stored = json.load(file)
+            if not isinstance(stored, dict):
+                raise ValueError("Expected a settings object")
+            for key, value in stored.items():
+                default = DEFAULTS.get(key)
+                if default is not None and not isinstance(
+                    value, (int, float) if isinstance(default, float) else type(default)
+                ):
+                    continue
+                self._data[key] = value
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as exc:
+            log.warning("Unable to load launcher settings: %s", exc)
+            self._persistence_error = "Could not read saved settings. Defaults are in use."
+
+    @Property(str, notify=persistenceChanged)
+    def persistenceError(self):
+        return self._persistence_error
+
+    def _report_persistence(self, message):
+        if message != self._persistence_error:
+            self._persistence_error = message
+            self.persistenceChanged.emit()
 
     def _save(self):
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:
-            with tempfile.NamedTemporaryFile(mode="w", dir=CONFIG_DIR, delete=False) as file:
+            CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode="w", dir=CONFIG_DIR, encoding="utf-8", delete=False) as file:
                 temporary = Path(file.name)
                 json.dump(self._data, file, indent=2)
             temporary.replace(CONFIG_FILE)
+            temporary = None
+        except (OSError, ValueError) as exc:
+            log.warning("Unable to save launcher settings: %s", exc)
+            self._report_persistence("Could not save settings. Changes apply for this session.")
+        else:
+            self._report_persistence("")
         finally:
             if temporary:
-                temporary.unlink(missing_ok=True)
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    log.debug("Unable to clean up temporary settings file %s", temporary)
 
     def _set(self, key, value):
         if self._data.get(key) != value:
@@ -339,7 +374,7 @@ class AppConfig(QObject):
                     "Type=Application\n"
                     "Name=LauncherTV\n"
                     "Comment=Android TV-style launcher for Linux\n"
-                    f"Exec=python3 {main_py}\n"
+                    f'Exec="{sys.executable}" "{main_py}"\n'
                     "Icon=preferences-desktop\n"
                     "Terminal=false\n"
                     "Categories=System;\n"
@@ -366,7 +401,8 @@ class AppConfig(QObject):
         return sorted(counts, key=lambda k: counts[k], reverse=True)[:n]
 
     def favorite_ids(self):
-        return self._data.get("favoriteIds")
+        ids = self._data.get("favoriteIds")
+        return list(dict.fromkeys(key for key in ids if isinstance(key, str))) if isinstance(ids, list) else None
 
     def set_favorites(self, ids):
         self._set("favoriteIds", ids)
@@ -383,19 +419,23 @@ class AppConfig(QObject):
         if not folder or not os.path.isdir(folder):
             return []
         exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
-        return [
-            f"file://{p}"
-            for p in sorted(Path(folder).iterdir())
-            if p.is_file() and p.suffix.lower() in exts
-        ]
+        try:
+            return [
+                QUrl.fromLocalFile(str(p)).toString()
+                for p in sorted(Path(folder).iterdir())
+                if p.is_file() and p.suffix.lower() in exts
+            ]
+        except OSError:
+            return []
 
     def _extract_color(self, img_path):
         if not img_path or not os.path.isfile(img_path):
             return "#5EB8FF"
-        img = QImage(img_path)
-        if img.isNull():
+        reader = QImageReader(img_path)
+        reader.setScaledSize(QSize(50, 50))
+        scaled = reader.read()
+        if scaled.isNull():
             return "#5EB8FF"
-        scaled = img.scaled(50, 50, Qt.IgnoreAspectRatio, Qt.FastTransformation)
         r_total = g_total = b_total = 0
         count = 0
         for y in range(scaled.height()):
@@ -431,5 +471,5 @@ class AppConfig(QObject):
     def colorFromImage(self, src):
         path = src
         if path.startswith("file://"):
-            path = path[7:]
+            path = QUrl(path).toLocalFile()
         return self._extract_color(path)

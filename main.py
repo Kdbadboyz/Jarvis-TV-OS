@@ -4,8 +4,8 @@ import signal
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QMetaObject, QTimer, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QEvent, QMetaObject, QTimer, Qt, QUrl
+from PySide6.QtGui import QGuiApplication, QKeyEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from shiboken6 import delete
 
@@ -15,6 +15,7 @@ from backend.hotkey import HomeKeyListener
 from backend.icon_provider import IconProvider
 from backend.launcher import AppLauncher
 from backend.gaming import GamingHub
+from backend.gamepad import Gamepad
 from backend.entertainment import Entertainment
 from backend.library import Library
 from backend.models import discover_applications
@@ -36,7 +37,7 @@ def main():
     config = AppConfig()
     all_apps = discover_applications()
 
-    launcher = AppLauncher()
+    launcher = AppLauncher(x11_enabled=app.platformName() == "xcb")
     launcher.launched.connect(config.recordLaunch)
     entertainment = Entertainment(config, launcher)
     library = Library(all_apps, config, launcher, entertainment)
@@ -61,6 +62,18 @@ def main():
 
     if not engine.rootObjects():
         sys.exit(1)
+
+    root = engine.rootObjects()[0]
+
+    def gamepad_key(key):
+        if app.focusWindow() == root:
+            for event_type in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+                app.sendEvent(root, QKeyEvent(event_type, key, Qt.KeyboardModifier.NoModifier))
+
+    if sys.platform.startswith("linux"):
+        gamepad = Gamepad(app)
+        gamepad.keyPressed.connect(gamepad_key)
+        app.aboutToQuit.connect(gamepad.stop)
 
     if app.platformName() == "xcb":
         def return_home():

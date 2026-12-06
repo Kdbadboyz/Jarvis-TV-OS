@@ -7,6 +7,7 @@ Column {
     required property var apps
     property bool editing: false
     property int maxColumns: 7
+    objectName: title
     spacing: theme.px(12)
 
     SectionLabel { theme: shelf.theme; text: shelf.title }
@@ -21,12 +22,13 @@ Column {
                 theme: shelf.theme
                 width: Math.floor((shelf.width - (parent.columns - 1) * parent.spacing) / parent.columns)
                 height: theme.px(152)
+                focusKey: shelf.title + ":" + modelData.desktop_id
                 label: modelData.name
-                icon: modelData.brandMark || modelData.icon_source
+                icon: modelData.brandMark || modelData.icon_source || ""
                 branded: !!modelData.color
                 landscapeArt: !!modelData.brandMark
                 symbol: !icon ? "apps" : ""
-                surfaceColor: modelData.color || theme.surface
+                surfaceColor: modelData.color || theme.material
                 mark: shelf.editing && library.favorites.some(app => app.desktop_id === modelData.desktop_id) ? "★" : ""
                 opacity: appLauncher.loadingId === modelData.desktop_id ? 0.6 : 1
                 onInvoked: shelf.editing ? library.toggleFavorite(modelData.desktop_id) : library.launch(modelData.desktop_id)

@@ -21,7 +21,7 @@ Column {
             clip: true
             Theme { id: previewTheme; viewportWidth: 1440; nameOverride: view.preview }
             VisualScene {
-                anchors.fill: parent; theme: previewTheme
+                anchors.fill: parent; theme: previewTheme; animateAmbient: false
                 layoutName: appConfig.homeLayout
                 customWallpaper: appConfig.themeWallpapers[view.preview] ? "file://" + appConfig.themeWallpapers[view.preview] : ""
             }

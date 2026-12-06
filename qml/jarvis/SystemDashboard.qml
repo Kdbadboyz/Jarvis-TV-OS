@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 Column {
     id: dash
@@ -10,7 +11,7 @@ Column {
     function number(value) { return typeof value === "number" ? value.toFixed(1) : "—" }
     function ratio(value, total) { return total && typeof value === "number" ? value / total : -1 }
     Component.onCompleted: readMetrics()
-    Timer { interval: 2000; running: dash.visible; repeat: true; onTriggered: dash.readMetrics() }
+    Timer { interval: 2000; running: dash.visible && dash.Window.active; repeat: true; onTriggered: dash.readMetrics() }
     spacing: theme.px(20)
     PageTitle { theme: dash.theme; title: "Advanced settings"; subtitle: "System dashboard"; width: parent.width }
     Row {

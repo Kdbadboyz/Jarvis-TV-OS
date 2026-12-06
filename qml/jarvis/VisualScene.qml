@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 Item {
     id: scene
@@ -7,6 +8,7 @@ Item {
     property string layoutName: "Hybrid"
     property bool home: true
     property bool gaming: false
+    property bool animateAmbient: true
     property color sectionGlow: theme.glow
 
     Wallpaper {
@@ -16,14 +18,13 @@ Item {
         tint: scene.customWallpaper ? appConfig.backgroundTint : 0
     }
     Image {
-        anchors.right: parent.right; anchors.top: parent.top
-        width: parent.width * 0.68; height: parent.height * 0.73
+        anchors.fill: parent
         source: scene.home && scene.layoutName === "Cinema" && !scene.customWallpaper
                 ? "../assets/cinema.webp" : ""
         fillMode: Image.PreserveAspectCrop
         sourceSize.width: Math.min(1920, width)
         asynchronous: true
-        opacity: scene.theme.light ? 0.26 : 0.87
+        opacity: scene.theme.light ? 0.20 : 0.70
     }
     Image {
         anchors.fill: parent
@@ -53,7 +54,8 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        visible: appConfig.ambientEffects && scene.theme.motion > 0
+        visible: scene.animateAmbient && appConfig.ambientEffects && scene.theme.motion > 0
+                 && scene.Window.active
         color: scene.sectionGlow
         opacity: 0.035
         SequentialAnimation on opacity {

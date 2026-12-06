@@ -1,5 +1,6 @@
 """Installed gaming client handoff and user-saved device shortcuts."""
 
+import ipaddress
 import re
 import shlex
 import socket
@@ -9,7 +10,7 @@ import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import QObject, Property, QProcess, Signal, Slot
+from PySide6.QtCore import QObject, Property, QProcess, QTimer, Signal, Slot
 
 from . import x11
 
@@ -22,6 +23,25 @@ PROVIDERS = (
     ("cloud", "Xbox Cloud Gaming", (), "Browser app"),
     ("geforce", "GeForce NOW", (), "Browser app"),
 )
+
+
+def avahi_devices(output):
+    """Read resolved records from avahi-browse's parsable format."""
+    found = {}
+    for line in output.splitlines():
+        fields = line.split(";")
+        if len(fields) < 9 or fields[0] != "=" or fields[4] != "_nvstream._tcp":
+            continue
+        try:
+            address = ipaddress.ip_address(fields[7])
+        except ValueError:
+            continue
+        host = str(address)
+        if address.version == 6 and address.is_link_local and "%" not in host:
+            host += "%" + fields[1]
+        name = re.sub(r"\\(\d{3})", lambda match: chr(int(match.group(1))), fields[3])
+        found[host] = {"name": name or host, "host": host}
+    return sorted(found.values(), key=lambda item: (item["name"].casefold(), item["host"]))
 
 
 class GamingHub(QObject):
@@ -37,6 +57,7 @@ class GamingHub(QObject):
         self._states = {}
         self._selected_device = ""
         self._discovered = []
+        self._discovering = False
         self.probeFinished.connect(self._apply_probe)
         self.discoverFinished.connect(self._apply_discovery)
         self._session = QProcess(self)
@@ -80,6 +101,10 @@ class GamingHub(QObject):
     def discovered(self):
         return self._discovered
 
+    @Property(bool, notify=changed)
+    def discovering(self):
+        return self._discovering
+
     @Property(str, notify=changed)
     def status(self):
         return self._status
@@ -98,18 +123,21 @@ class GamingHub(QObject):
             self._report("Enter a device name and select a provider.")
             return ""
         original = next((item for item in self._config.gaming_devices() if item["id"] == device_id), {})
-        devices = [item for item in self._config.gaming_devices() if item["id"] != device_id]
+        devices = self._config.gaming_devices()
         self._states.pop(device_id, None)
         image = Path(artwork.strip()).expanduser() if artwork.strip() else None
-        devices.append({**original, "id": device_id or uuid4().hex, "name": name.strip(),
-                        "provider": provider, "host": host.strip(),
-                        "artwork": image.resolve().as_uri() if image else ""})
-        self._config.set_gaming_devices(devices)
+        saved = {**original, "id": device_id or uuid4().hex, "name": name.strip(),
+                 "provider": provider, "host": host.strip(),
+                 "artwork": image.resolve().as_uri() if image else ""}
+        self._config.set_gaming_devices(
+            [saved if item["id"] == device_id else item for item in devices] if original else devices + [saved]
+        )
         self._report("Device saved. Availability has not been verified.")
-        return devices[-1]["id"]
+        return saved["id"]
 
     @Slot(str)
     def removeDevice(self, device_id):
+        self._states.pop(device_id, None)
         self._config.set_gaming_devices([item for item in self._config.gaming_devices() if item["id"] != device_id])
         self._report("Device removed.")
 
@@ -134,6 +162,8 @@ class GamingHub(QObject):
             self._report("Direct reachability checks require a saved Sunshine host.")
             return
         host = device["host"]
+        if self._states.get(device_id) == "Checking…":
+            return
         self._states[device_id] = "Checking…"
         self.changed.emit()
 
@@ -148,34 +178,43 @@ class GamingHub(QObject):
         threading.Thread(target=probe, daemon=True).start()
 
     def _apply_probe(self, device_id, host, state):
-        if any(item["id"] == device_id and item["host"] == host for item in self.devices):
+        if self._states.get(device_id) == "Checking…" and any(
+            item["id"] == device_id and item["host"] == host and item["provider"] == "moonlight" for item in self.devices
+        ):
             self._states[device_id] = state
             self.changed.emit()
+            QTimer.singleShot(120000, self, lambda: self._expire_probe(device_id, state))
+
+    def _expire_probe(self, device_id, state):
+        if self._states.get(device_id) == state:
+            self._states.pop(device_id)
+            self.changed.emit()
+
 
     @Slot()
     def discover(self):
+        if self._discovering:
+            return
         executable = shutil.which("avahi-browse")
         if not executable:
             self._report("Discovery requires avahi-browse and a running Avahi service.")
             return
+        self._discovering = True
         self._report("Looking for advertised Sunshine hosts…")
 
         def browse():
             try:
                 output = subprocess.run([executable, "-rtp", "_nvstream._tcp"],
                                         capture_output=True, text=True, timeout=8, check=True).stdout
-                found = {}
-                for line in output.splitlines():
-                    fields = line.split(";")
-                    if len(fields) >= 9 and fields[0] == "=":
-                        found[fields[7]] = {"name": fields[3], "host": fields[7]}
-                self.discoverFinished.emit(list(found.values()), "Discovery finished." if found else "No advertised Sunshine hosts found.")
+                found = avahi_devices(output)
+                self.discoverFinished.emit(found, "Discovery finished." if found else "No advertised Sunshine hosts found.")
             except (OSError, subprocess.SubprocessError):
                 self.discoverFinished.emit([], "Discovery could not finish. Check Avahi or add the host manually.")
 
         threading.Thread(target=browse, daemon=True).start()
 
     def _apply_discovery(self, devices, message):
+        self._discovering = False
         self._discovered = devices
         self._report(message)
 
@@ -185,8 +224,10 @@ class GamingHub(QObject):
         if not client or not host or host.startswith("-"):
             self._report("Install Moonlight and enter a hostname or IP address.")
             return
-        self._launcher.launch(shlex.join([client, "pair", host]), "__gaming_pair")
-        self._report("Complete the PIN workflow in Moonlight and Sunshine.")
+        if self._launcher.launch_command(shlex.join([client, "pair", host]), "__gaming_pair"):
+            self._report("Complete the PIN workflow in Moonlight and Sunshine.")
+        else:
+            self._report("Moonlight could not start the pairing window.")
 
     @Slot(str)
     def wake(self, device_id):

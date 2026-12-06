@@ -1,6 +1,5 @@
 import json
 import threading
-import time
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -81,6 +80,7 @@ def _geocode_city(city_name):
 
 class WeatherProvider(QObject):
     weatherChanged = Signal()
+    _fetchFinished = Signal(int, object)
 
     def __init__(self, location="", parent=None):
         super().__init__(parent)
@@ -88,7 +88,17 @@ class WeatherProvider(QObject):
         self._feels = "--°C"
         self._condition = "Loading…"
         self._icon = "☁️"
-        self._location = location or ""
+        self._requested_location = location.strip()
+        self._location = self._requested_location
+        self._revision = 0
+        self._running = False
+        self._attempts = 0
+        self._status = "Updating weather…"
+        self._fetchFinished.connect(self._finish_fetch)
+        self._retry = QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.setInterval(RETRY_DELAY * 1000)
+        self._retry.timeout.connect(self._start_fetch)
         self._lat = None
         self._lon = None
         self._forecast_json = "[]"
@@ -129,6 +139,10 @@ class WeatherProvider(QObject):
 
     forecastJson = Property(str, _g_forecast, notify=weatherChanged)
 
+    @Property(str, notify=weatherChanged)
+    def status(self):
+        return self._status
+
     @staticmethod
     def _build_forecast(daily: dict) -> list[dict]:
         times = daily.get("time") or []
@@ -166,7 +180,7 @@ class WeatherProvider(QObject):
                 mx = int(round(float(tmax[i])))
                 mn = int(round(float(tmin[i])))
             except (TypeError, ValueError):
-                mx, mn = 0, 0
+                mx, mn = None, None
             out.append(
                 {
                     "abbr": abbr,
@@ -181,72 +195,105 @@ class WeatherProvider(QObject):
 
     @Slot()
     def refresh(self):
-        threading.Thread(target=self._fetch_with_retries, daemon=True).start()
+        if self._running:
+            return
+        self._retry.stop()
+        self._attempts = 0
+        self._start_fetch()
 
     @Slot(str)
     def setLocation(self, loc):
-        self._location = loc
-        self._lat = None
-        self._lon = None
-        self.refresh()
+        loc = loc.strip()
+        if loc == self._requested_location:
+            return
+        self._requested_location = self._location = loc
+        self._revision += 1
+        self._attempts = 0
+        self._lat = self._lon = None
+        self._temp = self._feels = "--°C"
+        self._condition = "Loading…"
+        self._icon = "☁️"
+        self._forecast_json = "[]"
+        self._status = "Updating weather…"
+        self._retry.stop()
+        self.weatherChanged.emit()
+        if not self._running:
+            self._start_fetch()
 
-    def _fetch_with_retries(self):
-        for attempt in range(MAX_RETRIES):
-            if self._do_fetch():
-                return
-            if attempt < MAX_RETRIES - 1:
-                time.sleep(RETRY_DELAY)
-        if self._condition in ("Loading…", "Unavailable"):
+    def _start_fetch(self):
+        self._running = True
+        self._attempts += 1
+        revision = self._revision
+        location = self._requested_location
+        lat, lon = self._lat, self._lon
+        cached_name = self._location
+        self._status = "Updating weather…"
+        self.weatherChanged.emit()
+
+        def worker():
+            self._fetchFinished.emit(revision, self._read_forecast(location, lat, lon, cached_name))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    @Slot(int, object)
+    def _finish_fetch(self, revision, result):
+        self._running = False
+        if revision != self._revision:
+            self._start_fetch()
+            return
+        if result is not None:
+            self._publish(result)
+            return
+        if self._temp == "--°C":
             self._condition = "Unavailable"
-            self.weatherChanged.emit()
+            self._status = "Could not fetch weather. Check the location or connection."
+        else:
+            self._status = "Refresh failed · showing last update"
+        self.weatherChanged.emit()
+        if self._attempts < MAX_RETRIES:
+            self._retry.start()
+
+    def _publish(self, result):
+        self._lat, self._lon, location, current, forecast = result
+        self._location = location or self._requested_location
+        temp = current.get("temperature_2m")
+        feels = current.get("apparent_temperature")
+        code = current.get("weather_code", -1)
+        self._temp = f"{temp:.0f}°C" if isinstance(temp, (int, float)) else "--°C"
+        self._feels = f"{feels:.0f}°C" if isinstance(feels, (int, float)) else "--°C"
+        self._condition = WMO_DESCRIPTIONS.get(code, "Unknown")
+        self._icon = "🌙" if current.get("is_day") == 0 and code in (0, 1) else WMO_ICONS.get(code, "☁️")
+        self._forecast_json = json.dumps(forecast)
+        self._status = ""
+        self.weatherChanged.emit()
 
     def _do_fetch(self):
-        try:
-            if self._lat is None or self._lon is None:
-                if self._location:
-                    name, lat, lon = _geocode_city(self._location)
-                else:
-                    name, lat, lon = _detect_location()
-                if lat is not None:
-                    self._lat, self._lon = lat, lon
-                    if name:
-                        self._location = name
+        """Fetch synchronously for diagnostics."""
+        result = self._read_forecast(self._requested_location, self._lat, self._lon, self._location)
+        if result is None:
+            return False
+        self._publish(result)
+        return True
 
-            if self._lat is None or self._lon is None:
-                return False
+    def _read_forecast(self, location, lat, lon, cached_name):
+        name = cached_name
+        try:
+            if lat is None or lon is None:
+                name, lat, lon = _geocode_city(location) if location else _detect_location()
+            if lat is None or lon is None:
+                return None
 
             url = (
                 f"https://api.open-meteo.com/v1/forecast"
-                f"?latitude={self._lat}&longitude={self._lon}"
+                f"?latitude={lat}&longitude={lon}"
                 f"&current=temperature_2m,apparent_temperature,weather_code,is_day"
                 f"&daily=weather_code,temperature_2m_max,temperature_2m_min,"
                 f"precipitation_probability_max,rain_sum,showers_sum,snowfall_sum"
                 f"&forecast_days=5&timezone=auto"
             )
-            req = urllib.request.Request(
-                url, headers={"User-Agent": "LauncherTV/1.0"}
-            )
+            req = urllib.request.Request(url, headers={"User-Agent": "LauncherTV/1.0"})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read())
-
-            current = data["current"]
-            temp = current.get("temperature_2m")
-            feels = current.get("apparent_temperature")
-            code = current.get("weather_code", -1)
-
-            self._temp = f"{temp:.0f}°C" if temp is not None else "--°C"
-            self._feels = f"{feels:.0f}°C" if feels is not None else "--°C"
-            self._condition = WMO_DESCRIPTIONS.get(code, "Unknown")
-            if current.get("is_day") == 0 and code in (0, 1, 2):
-                self._icon = "🌙" if code in (0, 1) else "☁️"
-            else:
-                self._icon = WMO_ICONS.get(code, "☁️")
-            daily = data.get("daily")
-            if daily:
-                self._forecast_json = json.dumps(self._build_forecast(daily))
-            else:
-                self._forecast_json = "[]"
-            self.weatherChanged.emit()
-            return True
-        except Exception:
-            return False
+            return lat, lon, name, data["current"], self._build_forecast(data.get("daily") or {})
+        except (OSError, KeyError, ValueError, TypeError):
+            return None

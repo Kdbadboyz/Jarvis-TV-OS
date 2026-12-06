@@ -8,6 +8,7 @@ and the X11 shared library already loaded by Qt.
 
 import ctypes
 import ctypes.util
+import os
 import re
 import subprocess
 
@@ -126,6 +127,28 @@ def find_windows_by_pid(pid):
         if m and int(m.group(1)) == pid:
             result.append(wid)
     return result
+
+
+def match_launch_windows(pid, candidates, wm_class=""):
+    """Match the launched PID, its isolated process group, or an explicit WM class."""
+    target_class = wm_class.casefold()
+    for wid in sorted(candidates):
+        out = _run(["xprop", "-id", wid, "_NET_WM_PID", "WM_CLASS"], timeout=1)
+        match = re.search(r"_NET_WM_PID[^\n]*=\s*(\d+)", out)
+        if match:
+            owner = int(match.group(1))
+            if owner == pid:
+                yield wid
+                continue
+            try:
+                if os.getpgid(owner) == pid:
+                    yield wid
+                    continue
+            except OSError:
+                pass
+        classes = next((line for line in out.splitlines() if line.startswith("WM_CLASS(")), "")
+        if target_class and target_class in {value.casefold() for value in re.findall(r'"([^"]+)"', classes)}:
+            yield wid
 
 
 def find_window_by_name(name):

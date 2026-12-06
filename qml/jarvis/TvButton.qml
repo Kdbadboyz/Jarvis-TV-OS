@@ -5,6 +5,7 @@ Rectangle {
     required property Theme theme
     required property string label
     property string detail: ""
+    property string focusKey: label
     property string icon: ""
     property string symbol: ""
     property bool dimmed: false
@@ -95,6 +96,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
         Text {
+            width: Math.min(implicitWidth, Math.max(1, control.width - control.theme.px(control.symbol ? 51 : 20)))
+            elide: Text.ElideRight
             text: control.label
             color: control.dimmed ? control.theme.muted : control.ink
             font.pixelSize: control.theme.px(18)
@@ -110,7 +113,8 @@ Rectangle {
         anchors.margins: control.theme.px(16)
         spacing: control.theme.px(7)
         Image {
-            visible: control.icon !== ""
+            id: appImage
+            visible: status === Image.Ready && control.icon !== ""
             anchors.horizontalCenter: parent.horizontalCenter
             width: control.theme.px(control.landscapeArt ? 104 : 68)
             height: control.theme.px(control.landscapeArt ? 64 : 68)
@@ -119,9 +123,9 @@ Rectangle {
             source: control.icon
         }
         JarvisIcon {
-            visible: control.symbol !== ""
+            visible: (control.symbol !== "" || appImage.status === Image.Error) && !appImage.visible
             anchors.horizontalCenter: !control.panel ? parent.horizontalCenter : undefined
-            symbol: control.symbol
+            symbol: control.symbol || "apps"
             width: control.theme.px(24); height: width
             ink: control.dimmed ? control.theme.muted : control.theme.accent
         }
