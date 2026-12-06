@@ -9,6 +9,7 @@ from PySide6.QtGui import QGuiApplication, QKeyEvent
 from PySide6.QtQml import QQmlApplicationEngine
 from shiboken6 import delete
 
+from backend.cameras import Cameras, SnapshotProvider
 from backend.config import AppConfig
 from backend.effects import Effects
 from backend.hotkey import HomeKeyListener
@@ -46,6 +47,9 @@ def main():
     gaming = GamingHub(config, launcher)
     roku = RokuRemote(config)
     home_assistant = HomeAssistant(app)
+    snapshots = SnapshotProvider()
+    engine.addImageProvider("ha-snapshot", snapshots)
+    cameras = Cameras(home_assistant, snapshots, app)
     status = SystemStatus()
     effects = Effects(config)
 
@@ -58,6 +62,7 @@ def main():
     ctx.setContextProperty("gaming", gaming)
     ctx.setContextProperty("roku", roku)
     ctx.setContextProperty("homeAssistant", home_assistant)
+    ctx.setContextProperty("cameras", cameras)
     ctx.setContextProperty("systemStatus", status)
     ctx.setContextProperty("effects", effects)
     ctx.setContextProperty("appLauncher", launcher)

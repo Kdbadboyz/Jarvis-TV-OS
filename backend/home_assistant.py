@@ -157,14 +157,23 @@ class HomeAssistant(QObject):
     def _service(self, domain, action, entity, **data):
         self._post(f"/api/services/{domain}/{action}", {"entity_id": entity, **data})
 
-    def _post(self, path, data):
+    def request(self, path, data=None):
+        if not self._configured:
+            raise RuntimeError("Home Assistant is not configured")
         request = QNetworkRequest(QUrl(self._base + path))
         request.setRawHeader(b"Authorization", b"Bearer " + self._token.encode("utf-8"))
         request.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
         request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
                              QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
         request.setTransferTimeout(8000)
-        reply = self._network.post(request, json.dumps(data).encode("utf-8"))
+        if data is None:
+            request.setAttribute(QNetworkRequest.Attribute.CacheLoadControlAttribute,
+                                 QNetworkRequest.CacheLoadControl.AlwaysNetwork)
+            return self._network.get(request)
+        return self._network.post(request, json.dumps(data).encode("utf-8"))
+
+    def _post(self, path, data):
+        reply = self.request(path, data)
         self._reply = reply
         reply.finished.connect(lambda: self._finished(reply, path == "/api/template"))
         self.stateChanged.emit()

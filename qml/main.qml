@@ -14,6 +14,7 @@ ApplicationWindow {
     color: design.obsidian
     title: "LauncherTV"
     property string page: "Home"
+    property string cameraEntity: ""
     property string appDetailKey: ""
     property string appFilter: "All"
     property string appQuery: ""
@@ -33,7 +34,7 @@ ApplicationWindow {
     readonly property color sectionGlow: section === "Media" ? Qt.tint(design.glow, "#62bc5529") :
         section === "Gaming" ? Qt.tint(design.glow, "#63279f91") :
         section === "Apps" ? Qt.tint(design.glow, "#573b69c1") : design.glow
-    readonly property string section: ["Personalization", "Advanced", "Themes", "Widgets", "Rooms"].includes(page) ? "Settings"
+    readonly property string section: ["Personalization", "Advanced", "Themes", "Widgets", "Rooms", "Cameras", "Camera detail"].includes(page) ? "Settings"
                                       : ["Favorites", "Application detail", "Roku"].includes(page) ? "Apps" : page === "Media detail" ? "Media" : page === "Providers" ? "Gaming" : page
 
     Theme { id: design; viewportWidth: root.width }
@@ -369,6 +370,8 @@ ApplicationWindow {
                     switch (root.page) {
                     case "Roku": return rokuPage
                     case "Rooms": return roomsPage
+                    case "Cameras": return camerasPage
+                    case "Camera detail": return cameraDetailPage
                     case "Gaming": return gamingPage
                     case "Providers": return providersPage
                     case "Media": return mediaPage
@@ -392,6 +395,14 @@ ApplicationWindow {
         id: homePage
         HomeView { theme: design; layoutName: appConfig.homeLayout; onNavigate: page => root.go(page, false); onMediaDetails: item => root.openMediaDetail(item) }
     }
+    Component {
+        id: camerasPage
+        CamerasView {
+            theme: design
+            onOpenCamera: entity => { root.cameraEntity = entity; root.go("Camera detail", false) }
+        }
+    }
+    Component { id: cameraDetailPage; CameraDetail { theme: design; entity: root.cameraEntity } }
     Component { id: roomsPage; RoomControls { theme: design } }
     Component { id: rokuPage; RokuView { theme: design } }
     Component { id: gamingPage; GamingView { theme: design; onNavigate: page => root.go(page, false) } }
