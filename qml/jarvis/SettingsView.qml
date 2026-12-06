@@ -13,6 +13,7 @@ Column {
         {name: "Network & internet", icon: "network", detail: "System network configuration is planned."},
         {name: "Controllers", icon: "gaming", detail: "Pair devices and configure controllers in your installed gaming client.", action: "Open Gaming Hub", target: "Gaming"},
         {name: "Device preferences", icon: "person", detail: "Configure startup, the X11 Home key, or your weather location on this device.", action: "Launcher preferences", target: "legacy"},
+        {name: "Room controls", icon: "home", detail: "Control lights and scenes assigned to Home Assistant areas.", action: "Open room controls", target: "Rooms"},
         {name: "System updates", icon: "update", detail: "Managed operating system updates are planned."},
         {name: "Advanced", icon: "chip", detail: "View hardware, live system metrics, and administration tools.", action: "Open Advanced settings", target: "Advanced"}
     ]

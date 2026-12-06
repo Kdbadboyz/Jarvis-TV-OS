@@ -19,6 +19,7 @@ from backend.gamepad import Gamepad
 from backend.entertainment import Entertainment
 from backend.library import Library
 from backend.roku import RokuRemote
+from backend.home_assistant import HomeAssistant
 from backend.models import discover_applications
 from backend.system_status import SystemStatus
 from backend.weather import WeatherProvider
@@ -44,6 +45,7 @@ def main():
     library = Library(all_apps, config, launcher, entertainment)
     gaming = GamingHub(config, launcher)
     roku = RokuRemote(config)
+    home_assistant = HomeAssistant(app)
     status = SystemStatus()
     effects = Effects(config)
 
@@ -55,6 +57,7 @@ def main():
     ctx.setContextProperty("entertainment", entertainment)
     ctx.setContextProperty("gaming", gaming)
     ctx.setContextProperty("roku", roku)
+    ctx.setContextProperty("homeAssistant", home_assistant)
     ctx.setContextProperty("systemStatus", status)
     ctx.setContextProperty("effects", effects)
     ctx.setContextProperty("appLauncher", launcher)

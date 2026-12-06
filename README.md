@@ -2,6 +2,7 @@
 
 [Phase 3 integration and verification guide](docs/phase-3.md) covers platform dependencies, app and media integrations, and validation.
 [Phase 3.5 visual design and asset guide](docs/phase-3.5.md) covers themes, accessibility, artwork and validation.
+[Home Assistant room controls](docs/home-assistant.md) covers setup and supported actions.
 
 Jarvis TV’s [product vision and roadmap](docs/vision.md) describe the launcher redesign and the standalone TV OS direction.
 
