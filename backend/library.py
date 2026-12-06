@@ -146,7 +146,10 @@ class Library(QObject):
 
     @Slot()
     def refreshVideos(self):
-        self._source = self.sources
+        sources = self.sources
+        if self._scan_running and sources == self._source:
+            return
+        self._source = sources
         self._generation += 1
         generation = self._generation
         if not self._source:
@@ -156,7 +159,6 @@ class Library(QObject):
         self._scan_running = True
         self._media_message = "Indexing media folders…"
         self.videosChanged.emit()
-        sources = list(self._source)
 
         def worker():
             entries, errors, truncated = scan_sources(sources)
