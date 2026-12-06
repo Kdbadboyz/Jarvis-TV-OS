@@ -10,6 +10,7 @@ Column {
     property string filter: "All"
     property string query: ""
     signal details(string key)
+    signal rokuRequested()
     spacing: theme.px(16)
 
     PageTitle {
@@ -17,7 +18,8 @@ Column {
         title: center.editing ? "Edit favorites" : "App Center"
         subtitle: "Streaming shortcuts, installed apps and available clients."
     }
-    Row {
+    Flow {
+        width: parent.width
         spacing: center.theme.gap
         TvButton {
             theme: center.theme; compact: true; symbol: "apps"; width: theme.px(216)
@@ -39,6 +41,11 @@ Column {
             theme: center.theme; compact: true; symbol: "star"; width: theme.px(195)
             label: center.editing ? "Done editing" : "Edit favorites"
             onInvoked: center.editing = !center.editing
+        }
+        TvButton {
+            theme: center.theme; compact: true; label: "Roku remote"
+            visible: !center.editing
+            onInvoked: center.rokuRequested()
         }
     }
     Row {

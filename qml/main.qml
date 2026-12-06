@@ -34,7 +34,7 @@ ApplicationWindow {
         section === "Gaming" ? Qt.tint(design.glow, "#63279f91") :
         section === "Apps" ? Qt.tint(design.glow, "#573b69c1") : design.glow
     readonly property string section: ["Personalization", "Advanced", "Themes", "Widgets"].includes(page) ? "Settings"
-                                      : ["Favorites", "Application detail"].includes(page) ? "Apps" : page === "Media detail" ? "Media" : page === "Providers" ? "Gaming" : page
+                                      : ["Favorites", "Application detail", "Roku"].includes(page) ? "Apps" : page === "Media detail" ? "Media" : page === "Providers" ? "Gaming" : page
 
     Theme { id: design; viewportWidth: root.width }
 
@@ -367,6 +367,7 @@ ApplicationWindow {
                 width: Math.max(1, body.width - 2 * x)
                 sourceComponent: {
                     switch (root.page) {
+                    case "Roku": return rokuPage
                     case "Gaming": return gamingPage
                     case "Providers": return providersPage
                     case "Media": return mediaPage
@@ -390,6 +391,7 @@ ApplicationWindow {
         id: homePage
         HomeView { theme: design; layoutName: appConfig.homeLayout; onNavigate: page => root.go(page, false); onMediaDetails: item => root.openMediaDetail(item) }
     }
+    Component { id: rokuPage; RokuView { theme: design } }
     Component { id: gamingPage; GamingView { theme: design; onNavigate: page => root.go(page, false) } }
     FolderDialog {
         id: mediaFolderDialog
@@ -489,6 +491,7 @@ ApplicationWindow {
             query: root.appQuery
             onFilterChanged: root.appFilter = filter
             onQueryChanged: root.appQuery = query
+            onRokuRequested: root.go("Roku", false)
             onDetails: key => { root.appDetailKey = key; root.go("Application detail", false) }
         }
     }

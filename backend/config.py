@@ -35,6 +35,7 @@ DEFAULTS = {
     "mediaFolder": "",
     "favoriteIds": None,
     "gamingDevices": [],
+    "rokuDevices": [],
     "autoAccentColor": False,
     "backgroundTint": 0.75,
     "backgroundImage": "",

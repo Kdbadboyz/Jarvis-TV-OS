@@ -18,6 +18,7 @@ from backend.gaming import GamingHub
 from backend.gamepad import Gamepad
 from backend.entertainment import Entertainment
 from backend.library import Library
+from backend.roku import RokuRemote
 from backend.models import discover_applications
 from backend.system_status import SystemStatus
 from backend.weather import WeatherProvider
@@ -42,6 +43,7 @@ def main():
     entertainment = Entertainment(config, launcher)
     library = Library(all_apps, config, launcher, entertainment)
     gaming = GamingHub(config, launcher)
+    roku = RokuRemote(config)
     status = SystemStatus()
     effects = Effects(config)
 
@@ -52,6 +54,7 @@ def main():
     ctx.setContextProperty("library", library)
     ctx.setContextProperty("entertainment", entertainment)
     ctx.setContextProperty("gaming", gaming)
+    ctx.setContextProperty("roku", roku)
     ctx.setContextProperty("systemStatus", status)
     ctx.setContextProperty("effects", effects)
     ctx.setContextProperty("appLauncher", launcher)
