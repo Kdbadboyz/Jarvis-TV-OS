@@ -9,6 +9,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtTest import QTest
 
 from backend.home_assistant import HomeAssistant, room_inventory
+from backend.smart_home import HomeEvents, SmartHome
 
 LIGHT = {"entity_id": "light.lamp", "name": "Lamp", "state": "on", "brightness": 128,
          "area_id": "den", "area_name": "Den", "color_modes": ["brightness"]}
@@ -94,6 +95,23 @@ class RoomsTest(unittest.TestCase):
                 complete()
                 self.assertIn("redirected", client.status)
                 self.assertEqual(calls[-1][0], "/api/template")
+                fixture["code"] = 200
+                events = HomeEvents(client)
+                config = unittest.mock.Mock()
+                config.entries.return_value = {}
+                home = SmartHome(config, client, events)
+                with patch.object(events, "configure"):
+                    home.setActive(True)
+                    complete()
+                    self.assertTrue(client.online)
+                    light["state"] = "on"
+                    events.eventReceived.emit("state_changed", {"entity_id": "light.lamp"})
+                    for _ in range(120):
+                        if client.entities["light.lamp"]["on"]:
+                            break
+                        QTest.qWait(10)
+                    self.assertTrue(client.entities["light.lamp"]["on"])
+                    home.setActive(False)
                 self.assertTrue(all(auth == "Bearer fixture-token" for _, _, auth in calls))
             finally:
                 server.shutdown()

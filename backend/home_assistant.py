@@ -77,6 +77,7 @@ class HomeAssistant(QObject):
         self._reply = None
         self._online = False
         self._active = False
+        self._refresh_pending = False
         try:
             parts = urlsplit(self._base)
             parts.port  # Validate malformed ports before sending the credential.
@@ -123,6 +124,20 @@ class HomeAssistant(QObject):
             self.refresh()
         else:
             self._timer.stop()
+
+    def websocket_url(self):
+        url = QUrl(self._base + "/api/websocket")
+        url.setScheme("wss" if url.scheme() == "https" else "ws")
+        return url
+
+    def websocket_auth(self):
+        return {"type": "auth", "access_token": self._token}
+
+    def refresh_from_event(self):
+        if self.busy:
+            self._refresh_pending = True
+        else:
+            self.refresh()
 
     @Slot()
     def refresh(self):
@@ -209,4 +224,8 @@ class HomeAssistant(QObject):
                 self._status = f"Home Assistant rejected the request (HTTP {code})."
             else:
                 self._status = "Could not reach Home Assistant. Check the URL and network."
+        if self._refresh_pending:
+            self._refresh_pending = False
+            if self._active and self._online:
+                self.refresh()
         self.stateChanged.emit()

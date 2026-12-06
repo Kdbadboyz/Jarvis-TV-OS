@@ -23,6 +23,7 @@ from backend.roku import RokuRemote
 from backend.home_assistant import HomeAssistant
 from backend.models import discover_applications
 from backend.system_status import SystemStatus
+from backend.smart_home import HomeEvents, SmartHome
 from backend.weather import WeatherProvider
 from backend.x11 import activate_by_name
 
@@ -50,6 +51,12 @@ def main():
     snapshots = SnapshotProvider()
     engine.addImageProvider("ha-snapshot", snapshots)
     cameras = Cameras(home_assistant, snapshots, app)
+    events = HomeEvents(home_assistant, app)
+    smart_home = SmartHome(config, home_assistant, events, app)
+    doorbell_images = SnapshotProvider()
+    engine.addImageProvider("ha-doorbell", doorbell_images)
+    doorbell_camera = Cameras(home_assistant, doorbell_images, app, provider_name="ha-doorbell")
+    app.aboutToQuit.connect(events.stop)
     status = SystemStatus()
     effects = Effects(config)
 
@@ -63,6 +70,9 @@ def main():
     ctx.setContextProperty("roku", roku)
     ctx.setContextProperty("homeAssistant", home_assistant)
     ctx.setContextProperty("cameras", cameras)
+    ctx.setContextProperty("homeEvents", events)
+    ctx.setContextProperty("smartHome", smart_home)
+    ctx.setContextProperty("doorbellCamera", doorbell_camera)
     ctx.setContextProperty("systemStatus", status)
     ctx.setContextProperty("effects", effects)
     ctx.setContextProperty("appLauncher", launcher)

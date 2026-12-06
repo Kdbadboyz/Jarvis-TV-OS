@@ -26,21 +26,39 @@ Column {
             cameras.status || (cameras.loading ? "Loading cameras…" :
                 cameras.items.length ? "" : "No camera entities were found.")
     }
-    Flow {
-        width: parent.width
-        spacing: view.theme.gap
-        Repeater {
-            model: cameras.items
-            TvButton {
-                required property var modelData
-                theme: view.theme; panel: true; symbol: "display"
-                width: Math.floor((view.width - 2 * view.theme.gap) / 3)
-                height: theme.px(130)
-                label: modelData.name
-                focusKey: modelData.id
-                detail: modelData.room + " · " + (cameras.status ? "Status unverified" : modelData.availability)
-                dimmed: !modelData.available || cameras.status !== ""
-                onInvoked: view.openCamera(modelData.id)
+    readonly property var groups: {
+        const grouped = new Map()
+        for (const camera of cameras.items) {
+            if (!grouped.has(camera.room)) grouped.set(camera.room, [])
+            grouped.get(camera.room).push(camera)
+        }
+        return Array.from(grouped, ([name, items]) => ({name, items}))
+    }
+
+    Repeater {
+        model: view.groups
+        Column {
+            id: group
+            required property var modelData
+            width: view.width
+            spacing: view.theme.px(10)
+            SectionLabel { theme: view.theme; text: parent.modelData.name }
+            Flow {
+                width: parent.width; spacing: view.theme.gap
+                Repeater {
+                    model: group.modelData.items
+                    TvButton {
+                        required property var modelData
+                        theme: view.theme; panel: true; symbol: "display"
+                        width: Math.floor((view.width - 2 * view.theme.gap) / 3)
+                        height: theme.px(130)
+                        label: modelData.name
+                        focusKey: modelData.id
+                        detail: cameras.status ? "Status unverified" : modelData.availability
+                        dimmed: !modelData.available || cameras.status !== ""
+                        onInvoked: view.openCamera(modelData.id)
+                    }
+                }
             }
         }
     }

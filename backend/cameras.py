@@ -3,7 +3,7 @@
 import json
 import re
 
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QObject, Property, QSize, Qt, Signal, Slot
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QObject, Property, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QImage, QImageReader
 from PySide6.QtNetwork import QNetworkReply, QNetworkRequest
 from PySide6.QtQuick import QQuickImageProvider
@@ -64,6 +64,34 @@ def _decode_snapshot(data):
     return reader.read()
 
 
+class MjpegFrames:
+    """Incrementally extract JPEG frames from a multipart camera response."""
+
+    def __init__(self):
+        self.buffer = bytearray()
+
+    def feed(self, data):
+        self.buffer.extend(data)
+        frames = []
+        while self.buffer:
+            start = self.buffer.find(b"\xff\xd8")
+            if start < 0:
+                if len(self.buffer) > 16384:
+                    raise ValueError("No JPEG frame starts in the stream")
+                break
+            end = self.buffer.find(b"\xff\xd9", start + 2)
+            if end < 0:
+                del self.buffer[:start]
+                if len(self.buffer) > _LIMIT:
+                    raise ValueError("Frame exceeds the image limit")
+                break
+            if end + 2 - start > _LIMIT:
+                raise ValueError("Frame exceeds the image limit")
+            frames.append(bytes(self.buffer[start:end + 2]))
+            del self.buffer[:end + 2]
+        return frames
+
+
 class SnapshotProvider(QQuickImageProvider):
     def __init__(self):
         super().__init__(QQuickImageProvider.Image)
@@ -94,10 +122,19 @@ class Cameras(QObject):
     statusChanged = Signal()
     snapshotChanged = Signal()
 
-    def __init__(self, connection, provider, parent=None):
+    def __init__(self, connection, provider, parent=None, *, provider_name="ha-snapshot"):
         super().__init__(parent)
         self._connection = connection
         self._provider = provider
+        self._provider_name = provider_name
+        self._live_reply = None
+        self._live = False
+        self._notice_camera = False
+        self._frames = None
+        self._frame_timeout = QTimer(self)
+        self._frame_timeout.setSingleShot(True)
+        self._frame_timeout.setInterval(8000)
+        self._frame_timeout.timeout.connect(self._live_failed)
         self._items = []
         self._catalog_reply = None
         self._snapshot_reply = None
@@ -168,6 +205,89 @@ class Cameras(QObject):
         reply.deleteLater()
         self.statusChanged.emit()
 
+    @Property(bool, notify=snapshotChanged)
+    def live(self):
+        return self._live
+
+    @Property(bool, notify=snapshotChanged)
+    def liveLoading(self):
+        return self._live_reply is not None and not self._live
+
+    @Slot(str)
+    def openNotificationCamera(self, entity):
+        self.closeCamera()
+        if self.configured and _CAMERA_ID.fullmatch(entity):
+            self._notice_camera = True
+            self._selected_id = entity
+            self.refreshSnapshot()
+
+    @Slot()
+    def startLive(self):
+        if self._live_reply is not None or self._snapshot_reply is not None:
+            return
+        if not self.selected.get("available") or self._status:
+            self._snapshot_status = "Live view needs an available camera."
+            self.snapshotChanged.emit()
+            return
+        self._snapshot_status = ""
+        self._frames = MjpegFrames()
+        reply = self._connection.request("/api/camera_proxy_stream/" + self._selected_id)
+        reply.setReadBufferSize(_LIMIT + 1)
+        self._live_reply = reply
+        reply.readyRead.connect(lambda: self._read_live(reply))
+        reply.finished.connect(lambda: self._live_finished(reply))
+        self._frame_timeout.start()
+        self.snapshotChanged.emit()
+
+    @Slot()
+    def stopLive(self):
+        self._stop_live()
+        self.refreshSnapshot()
+
+    def _stop_live(self):
+        reply, self._live_reply = self._live_reply, None
+        self._frame_timeout.stop()
+        self._frames = None
+        self._live = False
+        if reply is not None:
+            reply.abort()
+
+    def _read_live(self, reply):
+        if reply is not self._live_reply:
+            return
+        mime = str(reply.header(QNetworkRequest.KnownHeaders.ContentTypeHeader) or "").lower()
+        if not self._ok(reply) or not mime.startswith("multipart/x-mixed-replace"):
+            self._live_failed()
+            return
+        try:
+            frames = self._frames.feed(bytes(reply.readAll()))
+        except ValueError:
+            self._live_failed()
+            return
+        if frames:
+            image = _decode_snapshot(frames[-1])
+            if not image.isNull():
+                self._live = True
+                self._publish_image(image)
+                self._frame_timeout.start()
+                self.snapshotChanged.emit()
+
+    def _live_finished(self, reply):
+        active = reply is self._live_reply
+        reply.deleteLater()
+        if active:
+            self._live_reply = None
+            self._live_failed()
+
+    def _live_failed(self):
+        self._stop_live()
+        self.refreshSnapshot("Live view unavailable. Showing a snapshot when available.")
+
+    def _publish_image(self, image):
+        self._provider.image = image
+        self._generation += 1
+        self._snapshot_url = f"image://{self._provider_name}/{self._generation}"
+
     @Slot(str)
     def openCamera(self, entity):
         self.closeCamera()
@@ -176,6 +296,8 @@ class Cameras(QObject):
 
     @Slot()
     def closeCamera(self):
+        self._stop_live()
+        self._notice_camera = False
         reply, self._snapshot_reply = self._snapshot_reply, None
         if reply is not None:
             reply.abort()
@@ -184,17 +306,17 @@ class Cameras(QObject):
         self.snapshotChanged.emit()
 
     @Slot()
-    def refreshSnapshot(self):
-        if self._snapshot_reply is not None:
+    def refreshSnapshot(self, fallback=""):
+        if self._snapshot_reply is not None or self._live_reply is not None:
             return
         self._provider.image = QImage()
         self._snapshot_url = ""
         camera = self.selected
-        if not camera.get("available") or self._status:
+        if not self._notice_camera and (not camera.get("available") or self._status):
             self._snapshot_status = "Camera unavailable. Go back and refresh the camera list."
             self.snapshotChanged.emit()
             return
-        self._snapshot_status = ""
+        self._snapshot_status = fallback
         self._oversized = False
         # selected can only contain a validated camera entity from the inventory.
         reply = self._connection.request("/api/camera_proxy/" + camera["id"])
@@ -229,8 +351,6 @@ class Cameras(QObject):
             if image.isNull():
                 self._snapshot_status = "Home Assistant did not return a supported still image."
             else:
-                self._provider.image = image
-                self._generation += 1
-                self._snapshot_url = "image://ha-snapshot/" + str(self._generation)
+                self._publish_image(image)
         reply.deleteLater()
         self.snapshotChanged.emit()

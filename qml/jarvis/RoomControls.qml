@@ -7,8 +7,6 @@ Column {
     readonly property var room: homeAssistant.rooms.find(item => item.id === selectedRoom) || homeAssistant.rooms[0]
     spacing: theme.px(18)
 
-    Component.onCompleted: homeAssistant.setActive(true)
-    Component.onDestruction: homeAssistant.setActive(false)
 
     PageTitle {
         theme: view.theme; width: parent.width
@@ -46,6 +44,13 @@ Column {
         }
     }
 
+    TvButton {
+        visible: !!view.room
+        theme: view.theme; compact: true; width: theme.px(215); symbol: "star"
+        focusKey: "room-pin"
+        label: smartHome.pinnedRooms.includes(view.room?.id) ? "Unpin room" : "Pin room"
+        onInvoked: smartHome.toggleRoom(view.room.id)
+    }
     SectionLabel {
         theme: view.theme; text: "Lights"
         visible: (view.room?.lights.length || 0) > 0

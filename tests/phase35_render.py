@@ -115,10 +115,29 @@ class TestEngine(QQmlApplicationEngine):
         active = screen.activeFocusItem()
         assert active.hasActiveFocus() and active.property("label") == "Home"
         for name, shot in (("Gaming", "gaming-fixtures"), ("Media", "media-fixtures"),
-                           ("Apps", "app-center"), ("Settings", "settings")):
+                           ("Apps", "app-center"), ("Smart Home", "smart-home"), ("Settings", "settings")):
             key(Qt.Key_Right, Qt.Key_Return)
             page(name)
             capture(shot)
+            if name == "Smart Home":
+                key(Qt.Key_Down, Qt.Key_Return)
+                page("Rooms")
+                key(Qt.Key_Escape)
+                page("Smart Home")
+                origin = screen.activeFocusItem()
+                smart_home = ctx.contextProperty("smartHome")
+                events = ctx.contextProperty("homeEvents")
+                smart_home.save("fixture_doorbell", "camera.porch", True, False)
+                events.eventReceived.emit("fixture_doorbell", {})
+                QTest.qWait(65)
+                assert screen.activeFocusItem().property("label") == "View"
+                key(Qt.Key_Right)
+                assert screen.activeFocusItem().property("label") == "Dismiss"
+                key(Qt.Key_Return)
+                assert not smart_home.notification
+                assert screen.activeFocusItem() == origin
+                smart_home.save("", "", False, False)
+                key(Qt.Key_Up)
         key(Qt.Key_Down, Qt.Key_Return, Qt.Key_Return)
         page("Personalization")
         key(Qt.Key_Return)

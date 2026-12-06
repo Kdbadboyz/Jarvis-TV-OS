@@ -15,6 +15,9 @@ ApplicationWindow {
     title: "LauncherTV"
     property string page: "Home"
     property string cameraEntity: ""
+    property bool notificationCamera: false
+    property string roomSelection: "-"
+    property var doorbellOrigin: null
     property string appDetailKey: ""
     property string appFilter: "All"
     property string appQuery: ""
@@ -34,8 +37,11 @@ ApplicationWindow {
     readonly property color sectionGlow: section === "Media" ? Qt.tint(design.glow, "#62bc5529") :
         section === "Gaming" ? Qt.tint(design.glow, "#63279f91") :
         section === "Apps" ? Qt.tint(design.glow, "#573b69c1") : design.glow
-    readonly property string section: ["Personalization", "Advanced", "Themes", "Widgets", "Rooms", "Cameras", "Camera detail"].includes(page) ? "Settings"
+    readonly property string section: ["Personalization", "Advanced", "Themes", "Widgets", "Home Assistant setup"].includes(page) ? "Settings"
+                                      : ["Rooms", "Cameras", "Camera detail"].includes(page) ? "Smart Home"
                                       : ["Favorites", "Application detail", "Roku"].includes(page) ? "Apps" : page === "Media detail" ? "Media" : page === "Providers" ? "Gaming" : page
+
+    onSectionChanged: smartHome.setActive(section === "Smart Home")
 
     Theme { id: design; viewportWidth: root.width }
 
@@ -207,6 +213,21 @@ ApplicationWindow {
     }
 
     function moveFocus(key) {
+        if (doorbell.visible) {
+            if ([Qt.Key_Back, Qt.Key_Escape, Qt.Key_Home].includes(key)) {
+                smartHome.dismiss()
+                return true
+            }
+            if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Tab, Qt.Key_Backtab].includes(key)) {
+                const buttons = []
+                collectControls(doorbell, buttons)
+                const direction = key === Qt.Key_Left || key === Qt.Key_Backtab ? -1 : 1
+                const index = buttons.indexOf(activeFocusItem)
+                buttons[(index + direction + buttons.length) % buttons.length]?.forceActiveFocus()
+                return true
+            }
+            if ([Qt.Key_Up, Qt.Key_Down].includes(key)) return true
+        }
         if (key === Qt.Key_Home) { goHome(); return true }
         if (key === Qt.Key_Escape || key === Qt.Key_Back) { goBack(); return true }
         if (key === Qt.Key_PageDown || key === Qt.Key_PageUp) {
@@ -279,6 +300,48 @@ ApplicationWindow {
         anchors.fill: parent
         Keys.onPressed: event => { event.accepted = root.moveFocus(event.key) }
 
+        DoorbellNotice {
+            id: doorbell
+            z: 5
+            theme: design
+            anchors.right: parent.right; anchors.top: parent.top
+            anchors.margins: design.px(24)
+            width: Math.min(parent.width - design.px(48), design.px(430))
+            height: implicitHeight
+            visible: root.active && smartHome.notification !== "" && !legacySettings.visible
+            cameraName: cameras.items.find(item => item.id === smartHome.notification)?.name ||
+                        smartHome.notification.replace(/^camera\./, "").replace(/_/g, " ")
+            onVisibleChanged: {
+                if (visible) {
+                    root.doorbellOrigin = root.focusSnapshot()
+                    focusActions()
+                } else if (root.doorbellOrigin) {
+                    if (root.active) Qt.callLater(root.restoreFocus, root.doorbellOrigin)
+                    root.doorbellOrigin = null
+                }
+            }
+            onDismiss: smartHome.dismiss()
+            onViewCamera: {
+                const entity = smartHome.notification
+                const origin = root.doorbellOrigin
+                root.doorbellOrigin = null
+                smartHome.dismiss()
+                if (origin) root.restoreFocus(origin)
+                root.cameraEntity = entity
+                root.notificationCamera = true
+                root.go("Camera detail", false)
+            }
+        }
+        Connections {
+            target: smartHome
+            function onNotificationChanged() {
+                if (smartHome.notification) {
+                    cameras.refresh()
+                    doorbellCamera.openNotificationCamera(smartHome.notification)
+                } else doorbellCamera.closeCamera()
+            }
+        }
+
         Rectangle {
             id: header
             width: parent.width
@@ -324,18 +387,19 @@ ApplicationWindow {
                 spacing: design.px(8)
                 Repeater {
                     id: navigation
-                    model: ["Home", "Gaming", "Media", "Apps", "Settings"]
+                    model: ["Home", "Gaming", "Media", "Apps", "Smart Home", "Settings"]
                     TvButton {
                         required property string modelData
                         theme: design
-                        width: Math.min(design.px(140), Math.max(design.px(86),
-                            (header.width - 2 * (wordmark.width + design.px(58)) - 4 * nav.spacing) / 5))
+                        width: Math.min(design.px(modelData === "Smart Home" ? 168 : 140),
+                            Math.max(design.px(86), (header.width - 2 * (wordmark.width + design.px(58)) - 5 * nav.spacing) / 6.2))
+                            * (modelData === "Smart Home" ? 1.18 : 1)
                         height: design.px(48)
                         compact: true
                         navigation: true
                         selected: root.section === modelData
                         label: modelData
-                        symbol: modelData.toLowerCase()
+                        symbol: modelData === "Smart Home" ? "home" : modelData.toLowerCase()
                         onInvoked: root.go(modelData, true)
                     }
                 }
@@ -369,6 +433,8 @@ ApplicationWindow {
                 sourceComponent: {
                     switch (root.page) {
                     case "Roku": return rokuPage
+                    case "Smart Home": return smartHomePage
+                    case "Home Assistant setup": return homeAssistantSetupPage
                     case "Rooms": return roomsPage
                     case "Cameras": return camerasPage
                     case "Camera detail": return cameraDetailPage
@@ -399,11 +465,20 @@ ApplicationWindow {
         id: camerasPage
         CamerasView {
             theme: design
-            onOpenCamera: entity => { root.cameraEntity = entity; root.go("Camera detail", false) }
+            onOpenCamera: entity => { root.cameraEntity = entity; root.notificationCamera = false; root.go("Camera detail", false) }
         }
     }
-    Component { id: cameraDetailPage; CameraDetail { theme: design; entity: root.cameraEntity } }
-    Component { id: roomsPage; RoomControls { theme: design } }
+    Component { id: cameraDetailPage; CameraDetail { theme: design; entity: root.cameraEntity; fromNotification: root.notificationCamera } }
+    Component {
+        id: smartHomePage
+        SmartHomeView {
+            theme: design
+            onNavigate: page => { root.roomSelection = "-"; root.go(page, false) }
+            onOpenRoom: roomId => { root.roomSelection = roomId; root.go("Rooms", false) }
+        }
+    }
+    Component { id: homeAssistantSetupPage; HomeAssistantSetup { theme: design } }
+    Component { id: roomsPage; RoomControls { theme: design; selectedRoom: root.roomSelection } }
     Component { id: rokuPage; RokuView { theme: design } }
     Component { id: gamingPage; GamingView { theme: design; onNavigate: page => root.go(page, false) } }
     FolderDialog {
